@@ -1,4 +1,5 @@
 
+
 package com.clockweathertv.app
 
 import android.app.Notification
@@ -59,6 +60,7 @@ class OverlayService : Service() {
 
     private var widgetView: TextView? = null
     private var isViewAdded = false
+    private var receiverRegistered = false
 
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor()
@@ -129,6 +131,8 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun registerRefreshReceiver() {
+        if (receiverRegistered) return
+
         val filter = IntentFilter(ACTION_REFRESH)
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -141,6 +145,8 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION")
             registerReceiver(refreshReceiver, filter)
         }
+
+        receiverRegistered = true
     }
 
     private fun createWidget() {
@@ -182,7 +188,7 @@ class OverlayService : Service() {
         try {
             windowManager.addView(textView, params)
             isViewAdded = true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             widgetView = null
             isViewAdded = false
             stopSelf()
@@ -205,6 +211,8 @@ class OverlayService : Service() {
         loadWeather()
     }
 
+    // В MainActivity расположение сохраняется числом от 0 до 5.
+    // Поэтому здесь тоже читаем его как Int.
     private fun applyPositionAndSize(
         existingParams: WindowManager.LayoutParams? = null
     ) {
@@ -226,10 +234,10 @@ class OverlayService : Service() {
 
         view.textSize = sizes[sizeIndex]
 
-        val position = prefs.getString(
+        val positionIndex = prefs.getInt(
             Prefs.POSITION,
-            "top_left"
-        ) ?: "top_left"
+            0
+        ).coerceIn(0, 5)
 
         val params = existingParams ?: run {
             view.layoutParams as? WindowManager.LayoutParams
@@ -238,45 +246,41 @@ class OverlayService : Service() {
 
         val margin = 20
 
-        when (position) {
-            "top_left" -> {
+        when (positionIndex) {
+            0 -> {
                 params.gravity = Gravity.TOP or Gravity.START
                 params.x = margin
                 params.y = margin
             }
 
-            "top_center" -> {
-                params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            1 -> {
+                params.gravity =
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 params.x = 0
                 params.y = margin
             }
 
-            "top_right" -> {
+            2 -> {
                 params.gravity = Gravity.TOP or Gravity.END
                 params.x = margin
                 params.y = margin
             }
 
-            "bottom_left" -> {
+            3 -> {
                 params.gravity = Gravity.BOTTOM or Gravity.START
                 params.x = margin
                 params.y = margin
             }
 
-            "bottom_center" -> {
-                params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            4 -> {
+                params.gravity =
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 params.x = 0
                 params.y = margin
             }
 
-            "bottom_right" -> {
+            5 -> {
                 params.gravity = Gravity.BOTTOM or Gravity.END
-                params.x = margin
-                params.y = margin
-            }
-
-            else -> {
-                params.gravity = Gravity.TOP or Gravity.START
                 params.x = margin
                 params.y = margin
             }
@@ -509,9 +513,12 @@ class OverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
 
-        try {
-            unregisterReceiver(refreshReceiver)
-        } catch (_: Exception) {
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(refreshReceiver)
+            } catch (_: Exception) {
+            }
+            receiverRegistered = false
         }
 
         if (isViewAdded) {
