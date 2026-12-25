@@ -23,6 +23,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import java.util.Locale
+import java.util.Date
+import java.util.TimeZone
+import java.text.SimpleDateFormat
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -158,15 +161,30 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Формат даты")
+
+        val dateLocale = Locale("ru", "RU")
+        val moscowTimeZone = TimeZone.getTimeZone("Europe/Moscow")
+        val now = Date()
+
+        val dateFormats = arrayOf(
+            SimpleDateFormat("dd.MM.yyyy", dateLocale),
+            SimpleDateFormat("dd MMMM yyyy", dateLocale),
+            SimpleDateFormat("EEEE, dd MMMM", dateLocale),
+            SimpleDateFormat("EEEE, dd MMMM yyyy 'г.'", dateLocale),
+            SimpleDateFormat("dd-MM-yyyy", dateLocale)
+        )
+
+        dateFormats.forEach {
+            it.timeZone = moscowTimeZone
+        }
+
+        val dateOptions = dateFormats.map {
+            it.format(now)
+        }.toTypedArray()
+
         addSpinner(
             root,
-            arrayOf(
-                "24.12.2026",
-                "24 декабря 2026",
-                "Четверг, 24 декабря",
-                "Четверг, 24 декабря 2026 г.",
-                "24-12-2026"
-            ),
+            dateOptions,
             Prefs.DATE_FORMAT,
             0
         )
