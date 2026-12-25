@@ -47,6 +47,7 @@ class OverlayService : Service() {
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            lastRequestedCity = ""
             updateClock()
             loadWeather()
         }
@@ -136,7 +137,11 @@ class OverlayService : Service() {
         }
 
         clockView = TextView(this).apply {
-            textSize = prefs.getInt(Prefs.SIZE, Prefs.DEFAULT_SIZE).toFloat() + 16f
+            textSize = prefs.getInt(
+                Prefs.SIZE,
+                Prefs.DEFAULT_SIZE
+            ).toFloat() + 16f
+
             setTextColor(Color.WHITE)
             setShadowLayer(4f, 2f, 2f, Color.BLACK)
         }
@@ -178,7 +183,7 @@ class OverlayService : Service() {
     private fun updateClock() {
         if (clockView == null) return
 
-        val parts = mutableListOf<Pair<String, Int>>()
+        val parts = mutableListOf<String>()
 
         if (prefs.getBoolean(Prefs.CLOCK, true)) {
             val time = SimpleDateFormat(
@@ -186,19 +191,21 @@ class OverlayService : Service() {
                 Locale.getDefault()
             ).format(Date())
 
-            parts.add(time to prefs.getInt(Prefs.CLOCK_COLOR, Color.WHITE))
+            parts.add(time)
         }
 
         if (prefs.getBoolean(Prefs.DATE, true)) {
-            val dateFormat = prefs.getString(Prefs.DATE_FORMAT, "d MMMM yyyy")
-                ?: "d MMMM yyyy"
+            val dateFormat = prefs.getString(
+                Prefs.DATE_FORMAT,
+                "d MMMM yyyy"
+            ) ?: "d MMMM yyyy"
 
             val date = SimpleDateFormat(
                 dateFormat,
                 Locale.getDefault()
             ).format(Date())
 
-            parts.add(date to prefs.getInt(Prefs.DATE_COLOR, Color.YELLOW))
+            parts.add(date)
         }
 
         if (prefs.getBoolean(Prefs.WEATHER, true)) {
@@ -219,26 +226,16 @@ class OverlayService : Service() {
                     }
                 }
 
-                parts.add(
-                    weatherText to prefs.getInt(
-                        Prefs.WEATHER_COLOR,
-                        Color.CYAN
-                    )
-                )
+                parts.add(weatherText)
             }
         }
 
-        val signature = parts.joinToString("|") { it.first + it.second }
+        val signature = parts.joinToString("     ")
 
         if (signature == lastRenderedSignature) return
-        lastRenderedSignature = signature
 
-        clockView?.text = parts.joinToString("     ") { it.first }
-        clockView?.setTextColor(Color.WHITE)
-        
-        if (parts.isNotEmpty()) {
-            clockView?.text = parts.joinToString("     ") { it.first }
-        }
+        lastRenderedSignature = signature
+        clockView?.text = signature
     }
 
     private fun loadWeather() {
@@ -261,7 +258,10 @@ class OverlayService : Service() {
                         .putString("last_weather", result.temperature)
                         .putString("last_weather_icon", result.icon)
                         .putString(Prefs.WEATHER_SOURCE, result.source)
-                        .putLong("last_weather_time", System.currentTimeMillis())
+                        .putLong(
+                            "last_weather_time",
+                            System.currentTimeMillis()
+                        )
                         .apply()
 
                     handler.post {
