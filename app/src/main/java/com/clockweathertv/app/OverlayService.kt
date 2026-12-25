@@ -1,4 +1,5 @@
 
+```kotlin
 package com.clockweathertv.app
 
 import android.app.Notification
@@ -215,22 +216,25 @@ class OverlayService : Service() {
 
     private fun getWidgetTextSize(): Float {
         val size = prefs.getInt(Prefs.SIZE, 5).coerceIn(1, 10)
+
         return 12f + (size - 1) * 3f
     }
 
     private fun getWidgetTypeface(): Typeface {
-        return when (prefs.getInt(Prefs.FONT, 0).coerceIn(0, 9)) {
-            0 -> Typeface.DEFAULT
+        val font = prefs.getInt(Prefs.FONT, 0)
+
+        return when (font) {
+            0 -> Typeface.create("sans-serif", Typeface.NORMAL)
             1 -> Typeface.create("sans-serif-thin", Typeface.NORMAL)
-            2 -> Typeface.DEFAULT_BOLD
-            3 -> Typeface.create("serif", Typeface.NORMAL)
-            4 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            5 -> Typeface.create("sans-serif-rounded", Typeface.NORMAL)
-            6 -> Typeface.MONOSPACE
+            2 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            3 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            4 -> Typeface.create("sans-serif", Typeface.BOLD)
+            5 -> Typeface.create("serif", Typeface.NORMAL)
+            6 -> Typeface.create("monospace", Typeface.NORMAL)
             7 -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
             8 -> Typeface.create("casual", Typeface.NORMAL)
             9 -> Typeface.create("cursive", Typeface.NORMAL)
-            else -> Typeface.DEFAULT
+            else -> Typeface.create("sans-serif", Typeface.NORMAL)
         }
     }
 
@@ -241,9 +245,9 @@ class OverlayService : Service() {
             requestLayout()
         }
 
-        widgetParams?.let {
+        if (::widget.isInitialized && widgetParams != null) {
             try {
-                windowManager.updateViewLayout(widget, it)
+                windowManager.updateViewLayout(widget, widgetParams)
             } catch (_: Exception) {
             }
         }
@@ -449,3 +453,4 @@ class OverlayService : Service() {
         }
     }
 }
+```
