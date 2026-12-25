@@ -87,7 +87,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // Подсветка фокуса без увеличения элемента и смещения текста.
     private fun applyFocus(view: View) {
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -219,7 +218,7 @@ class MainActivity : Activity() {
 
             setText(prefs.getString(Prefs.CITY, "") ?: "")
 
-            applyFocus(this)
+            // Белая рамка фокуса для поля города отключена.
         }
 
         root.addView(
