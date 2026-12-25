@@ -196,10 +196,9 @@ class OverlayService : Service() {
         windowManager.addView(widget, params)
     }
 
-    // Размеры виджета
     private fun getWidgetTextSize(): Float {
         return when (prefs.getInt(Prefs.SIZE, 2)) {
-            0 -> 14f
+            0 -> 10f
             1 -> 18f
             2 -> 22f
             3 -> 27f
@@ -208,7 +207,6 @@ class OverlayService : Service() {
         }
     }
 
-    // Применение нового размера без перезапуска виджета
     private fun applyWidgetSize() {
         clockView?.textSize = getWidgetTextSize()
         clockView?.requestLayout()
