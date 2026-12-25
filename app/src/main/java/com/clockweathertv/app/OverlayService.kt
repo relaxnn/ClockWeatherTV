@@ -49,6 +49,7 @@ class OverlayService : Service() {
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             lastRequestedCity = ""
+            applyWidgetSize()
             updateClock()
             loadWeather()
         }
@@ -80,7 +81,6 @@ class OverlayService : Service() {
 
         createWidget()
         registerRefreshReceiver()
-
         updateClock()
         loadWeather()
 
@@ -157,11 +157,7 @@ class OverlayService : Service() {
         }
 
         clockView = TextView(this).apply {
-            textSize = prefs.getInt(
-                Prefs.SIZE,
-                Prefs.DEFAULT_SIZE
-            ).toFloat() + 16f
-
+            textSize = getWidgetTextSize()
             setTextColor(Color.WHITE)
             setShadowLayer(4f, 2f, 2f, Color.BLACK)
         }
@@ -198,6 +194,24 @@ class OverlayService : Service() {
         params.y = 20
 
         windowManager.addView(widget, params)
+    }
+
+    // Размеры виджета
+    private fun getWidgetTextSize(): Float {
+        return when (prefs.getInt(Prefs.SIZE, 2)) {
+            0 -> 14f
+            1 -> 18f
+            2 -> 22f
+            3 -> 27f
+            4 -> 32f
+            else -> 22f
+        }
+    }
+
+    // Применение нового размера без перезапуска виджета
+    private fun applyWidgetSize() {
+        clockView?.textSize = getWidgetTextSize()
+        clockView?.requestLayout()
     }
 
     private fun getDateLocale(): Locale {
