@@ -1,4 +1,4 @@
-
+```yaml
 name: Build Clock Weather TV APK
 
 on:
@@ -34,3 +34,5 @@ jobs:
         with:
           name: ClockWeatherTV-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+```
