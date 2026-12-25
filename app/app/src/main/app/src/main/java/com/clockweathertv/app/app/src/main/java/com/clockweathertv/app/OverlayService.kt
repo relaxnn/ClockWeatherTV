@@ -15,6 +15,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
@@ -26,16 +30,17 @@ import java.util.concurrent.Executors
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
+
     private var clockView: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var isViewAdded = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
-    private var lastText = ""
+    private var lastRenderedSignature = ""
     private var lastWeather = ""
-    private var lastWeatherTime = 0L
-    private var lastDate = ""
+    private var lastRequestedCity = ""
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -65,7 +70,8 @@ class OverlayService : Service() {
         createNotificationChannel()
         startForeground(1001, createNotification())
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowManager =
+            getSystemService(WINDOW_SERVICE) as WindowManager
 
         val filter = IntentFilter(ACTION_REFRESH)
 
@@ -76,19 +82,29 @@ class OverlayService : Service() {
                 Context.RECEIVER_NOT_EXPORTED
             )
         } else {
+            @Suppress("DEPRECATION")
             registerReceiver(refreshReceiver, filter)
         }
+
+        lastWeather = Prefs.get(this)
+            .getString("last_weather", "") ?: ""
 
         createWidget()
         updateClock()
 
         handler.postDelayed(clockRunnable, 1000)
+
         loadWeather()
         handler.postDelayed(weatherRunnable, 30 * 60 * 1000L)
     }
 
     private fun createWidget() {
         if (clockView != null) return
+
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
 
         val view = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -120,24 +136,28 @@ class OverlayService : Service() {
         clockView = view
         layoutParams = params
 
-        updatePositionAndSize()
+        applyPositionAndSize()
 
-        if (android.provider.Settings.canDrawOverlays(this)) {
+        try {
             windowManager.addView(view, params)
-        } else {
+            isViewAdded = true
+        } catch (_: Exception) {
             clockView = null
             layoutParams = null
+            isViewAdded = false
+            stopSelf()
         }
     }
 
     private fun updateClock() {
         val prefs = Prefs.get(this)
 
-        val language = prefs.getString(Prefs.LANGUAGE, "ru") ?: "ru"
+        val language =
+            prefs.getString(Prefs.LANGUAGE, "ru") ?: "ru"
 
         val locale = when (language) {
             "en" -> Locale.ENGLISH
-            "uk" -> Locale("uk")
+            "uk" -> Locale("uk", "UA")
             "de" -> Locale.GERMAN
             "nl" -> Locale("nl")
             "fr" -> Locale.FRENCH
@@ -146,76 +166,170 @@ class OverlayService : Service() {
         }
 
         val now = Date()
+        val builder = SpannableStringBuilder()
 
-        val parts = mutableListOf<String>()
+        fun appendPart(value: String, color: Int) {
+            if (value.isBlank()) return
+
+            if (builder.isNotEmpty()) {
+                builder.append("     ")
+            }
+
+            val start = builder.length
+            builder.append(value)
+            val end = builder.length
+
+            builder.setSpan(
+                ForegroundColorSpan(color),
+                start,
+                end,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
 
         if (prefs.getBoolean(Prefs.CLOCK, true)) {
-            parts.add(
-                SimpleDateFormat("HH:mm", locale).format(now)
+            val time = SimpleDateFormat(
+                "HH:mm",
+                locale
+            ).format(now)
+
+            appendPart(
+                time,
+                prefs.getInt(
+                    Prefs.CLOCK_COLOR,
+                    Prefs.DEFAULT_CLOCK_COLOR
+                )
             )
         }
 
         if (prefs.getBoolean(Prefs.DATE, true)) {
-            val formatIndex = prefs.getInt(Prefs.DATE_FORMAT, 0)
+            val formatIndex = prefs.getInt(
+                Prefs.DATE_FORMAT,
+                0
+            ).coerceIn(0, 4)
 
             val formats = arrayOf(
                 "dd.MM.yyyy",
                 "d MMMM yyyy",
                 "EEEE, d MMMM",
-                "EEEE, d MMMM yyyy 'г.'",
+                "EEEE, d MMMM yyyy",
                 "dd-MM-yyyy"
             )
 
-            val format = formats[formatIndex.coerceIn(0, 4)]
+            var dateFormat = formats[formatIndex]
 
-            parts.add(
-                SimpleDateFormat(format, locale).format(now)
+            if (formatIndex == 3) {
+                dateFormat = when (language) {
+                    "ru" -> "EEEE, d MMMM yyyy 'г.'"
+                    "uk" -> "EEEE, d MMMM yyyy 'р.'"
+                    else -> "EEEE, d MMMM yyyy"
+                }
+            }
+
+            val date = SimpleDateFormat(
+                dateFormat,
+                locale
+            ).format(now)
+
+            appendPart(
+                date,
+                prefs.getInt(
+                    Prefs.DATE_COLOR,
+                    Prefs.DEFAULT_DATE_COLOR
+                )
             )
         }
 
         if (prefs.getBoolean(Prefs.WEATHER, true)) {
-            val city = prefs.getString(Prefs.CITY, "") ?: ""
+            val city = prefs.getString(
+                Prefs.CITY,
+                ""
+            ) ?: ""
 
-            if (city.isNotBlank()) {
-                parts.add("$city $lastWeather")
-            } else {
-                parts.add(lastWeather)
+            val weatherText = when {
+                city.isNotBlank() && lastWeather.isNotBlank() ->
+                    "$city  $lastWeather"
+
+                city.isNotBlank() ->
+                    city
+
+                lastWeather.isNotBlank() ->
+                    lastWeather
+
+                else -> ""
             }
+
+            appendPart(
+                weatherText,
+                prefs.getInt(
+                    Prefs.WEATHER_COLOR,
+                    Prefs.DEFAULT_WEATHER_COLOR
+                )
+            )
         }
 
-        val text = parts.joinToString("     ")
+        val plainText = builder.toString()
 
-        if (text != lastText) {
-            clockView?.text = text
-            lastText = text
+        val signature = buildString {
+            append(plainText)
+            append("|")
+            append(prefs.getInt(Prefs.CLOCK_COLOR, Color.WHITE))
+            append("|")
+            append(prefs.getInt(Prefs.DATE_COLOR, Color.YELLOW))
+            append("|")
+            append(prefs.getInt(Prefs.WEATHER_COLOR, Color.CYAN))
         }
 
-        val dateKey = SimpleDateFormat("yyyyMMdd", locale).format(now)
-
-        if (dateKey != lastDate) {
-            lastDate = dateKey
+        if (signature != lastRenderedSignature) {
+            clockView?.text = builder
+            lastRenderedSignature = signature
         }
     }
 
     private fun loadWeather() {
         val prefs = Prefs.get(this)
-        val city = prefs.getString(Prefs.CITY, "") ?: ""
 
-        if (city.isBlank()) return
+        val city = prefs.getString(
+            Prefs.CITY,
+            ""
+        ) ?: ""
+
+        if (city.isBlank()) {
+            lastRequestedCity = ""
+            return
+        }
+
+        if (city == lastRequestedCity &&
+            lastWeather.isNotBlank() &&
+            System.currentTimeMillis() - prefs.getLong(
+                "last_weather_time",
+                0L
+            ) < 30 * 60 * 1000L
+        ) {
+            return
+        }
+
+        lastRequestedCity = city
 
         executor.execute {
             val result = WeatherManager.getWeather(city)
 
             if (result != null) {
                 lastWeather = result.temperature
-                lastWeatherTime = System.currentTimeMillis()
 
                 prefs.edit()
                     .putString("last_weather", result.temperature)
                     .putString("last_weather_source", result.source)
+                    .putLong(
+                        "last_weather_time",
+                        System.currentTimeMillis()
+                    )
                     .apply()
             } else {
-                lastWeather = prefs.getString("last_weather", "") ?: ""
+                lastWeather = prefs.getString(
+                    "last_weather",
+                    ""
+                ) ?: ""
             }
 
             handler.post {
@@ -225,26 +339,46 @@ class OverlayService : Service() {
     }
 
     private fun updateSettings() {
-        updatePositionAndSize()
+        applyPositionAndSize()
+
+        val city = Prefs.get(this).getString(
+            Prefs.CITY,
+            ""
+        ) ?: ""
+
+        if (city != lastRequestedCity) {
+            loadWeather()
+        }
+
+        lastRenderedSignature = ""
         updateClock()
     }
 
-    private fun updatePositionAndSize() {
+    private fun applyPositionAndSize() {
         val view = clockView ?: return
         val params = layoutParams ?: return
 
         val prefs = Prefs.get(this)
 
-        val size = prefs.getInt(Prefs.SIZE, 2).coerceIn(0, 4)
+        val size = prefs.getInt(
+            Prefs.SIZE,
+            Prefs.DEFAULT_SIZE
+        ).coerceIn(0, 4)
 
-        val sizes = floatArrayOf(12f, 16f, 21f, 27f, 34f)
-        view.textSize = sizes[size]
-
-        view.setTextColor(
-            prefs.getInt(Prefs.CLOCK_COLOR, Color.WHITE)
+        val sizes = floatArrayOf(
+            12f,
+            16f,
+            21f,
+            27f,
+            34f
         )
 
-        val position = prefs.getInt(Prefs.POSITION, 0)
+        view.textSize = sizes[size]
+
+        val position = prefs.getInt(
+            Prefs.POSITION,
+            0
+        )
 
         params.gravity = when (position) {
             0 -> Gravity.TOP or Gravity.START
@@ -258,9 +392,11 @@ class OverlayService : Service() {
         params.x = 24
         params.y = 24
 
-        try {
-            windowManager.updateViewLayout(view, params)
-        } catch (_: Exception) {
+        if (isViewAdded) {
+            try {
+                windowManager.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -282,17 +418,24 @@ class OverlayService : Service() {
 
     private fun createNotification(): Notification {
         return if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, "clock_weather_channel")
+            Notification.Builder(
+                this,
+                "clock_weather_channel"
+            )
                 .setContentTitle("Часы и погода")
                 .setContentText("Виджет работает")
-                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+                .setSmallIcon(
+                    android.R.drawable.ic_menu_recent_history
+                )
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("Часы и погода")
                 .setContentText("Виджет работает")
-                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+                .setSmallIcon(
+                    android.R.drawable.ic_menu_recent_history
+                )
                 .build()
         }
     }
@@ -302,6 +445,7 @@ class OverlayService : Service() {
         flags: Int,
         startId: Int
     ): Int {
+        updateSettings()
         return START_STICKY
     }
 
@@ -314,13 +458,16 @@ class OverlayService : Service() {
         } catch (_: Exception) {
         }
 
-        clockView?.let {
-            try {
-                windowManager.removeView(it)
-            } catch (_: Exception) {
+        if (isViewAdded) {
+            clockView?.let {
+                try {
+                    windowManager.removeView(it)
+                } catch (_: Exception) {
+                }
             }
         }
 
+        isViewAdded = false
         clockView = null
         layoutParams = null
 
@@ -332,10 +479,14 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_REFRESH = "com.clockweathertv.app.REFRESH_WIDGET"
+        const val ACTION_REFRESH =
+            "com.clockweathertv.app.REFRESH_WIDGET"
 
         fun start(context: Context) {
-            val intent = Intent(context, OverlayService::class.java)
+            val intent = Intent(
+                context,
+                OverlayService::class.java
+            )
 
             if (Build.VERSION.SDK_INT >= 26) {
                 context.startForegroundService(intent)
@@ -351,4 +502,3 @@ class OverlayService : Service() {
         }
     }
 }
-
