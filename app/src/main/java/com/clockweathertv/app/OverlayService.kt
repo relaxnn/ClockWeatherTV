@@ -47,7 +47,6 @@ class OverlayService : Service() {
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            lastRequestedCity = ""
             updateClock()
             loadWeather()
         }
@@ -230,12 +229,13 @@ class OverlayService : Service() {
             }
         }
 
-        val signature = parts.joinToString("     ")
+        val signature = parts.joinToString("|")
 
         if (signature == lastRenderedSignature) return
 
         lastRenderedSignature = signature
-        clockView?.text = signature
+        clockView?.text = parts.joinToString("     ")
+        clockView?.setTextColor(Color.WHITE)
     }
 
     private fun loadWeather() {
@@ -248,7 +248,11 @@ class OverlayService : Service() {
 
         executor.execute {
             try {
-                val result = WeatherManager.getWeather(city)
+                // Исправленный вызов: передаём Context и название города
+                val result = WeatherManager.getWeather(
+                    this@OverlayService,
+                    city
+                )
 
                 if (result != null) {
                     lastWeather = result.temperature
