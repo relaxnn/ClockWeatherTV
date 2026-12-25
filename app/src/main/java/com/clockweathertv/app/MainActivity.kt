@@ -73,7 +73,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         prefs = Prefs.get(this)
-
         locationManager =
             getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
@@ -82,44 +81,20 @@ class MainActivity : Activity() {
 
     private fun focusOverlay(): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(0x44FFFFFF)
+            setColor(Color.TRANSPARENT)
             setStroke(4, Color.WHITE)
             cornerRadius = 12f
         }
     }
 
+    // Подсветка фокуса без увеличения элемента и смещения текста.
     private fun applyFocus(view: View) {
-        val normalBackground = view.background
-
-        val normalTextColor = if (view is TextView) {
-            view.currentTextColor
-        } else {
-            Color.WHITE
-        }
-
         view.isFocusable = true
         view.isFocusableInTouchMode = true
 
         view.setOnFocusChangeListener { focusedView, hasFocus ->
-            if (hasFocus) {
-                focusedView.background = focusOverlay()
-
-                if (focusedView is TextView) {
-                    focusedView.setTextColor(Color.BLACK)
-                }
-
-                focusedView.scaleX = 1.03f
-                focusedView.scaleY = 1.03f
-            } else {
-                focusedView.background = normalBackground
-
-                if (focusedView is TextView) {
-                    focusedView.setTextColor(normalTextColor)
-                }
-
-                focusedView.scaleX = 1f
-                focusedView.scaleY = 1f
-            }
+            focusedView.foreground =
+                if (hasFocus) focusOverlay() else null
         }
     }
 
@@ -150,13 +125,11 @@ class MainActivity : Activity() {
         })
 
         addText(root, "Настройки отображения")
-
         addCheckBox(root, "Показывать часы", Prefs.CLOCK, true)
         addCheckBox(root, "Показывать дату", Prefs.DATE, true)
         addCheckBox(root, "Показывать погоду и город", Prefs.WEATHER, true)
 
         addText(root, "Размер виджета")
-
         addSpinner(
             root,
             arrayOf(
@@ -171,7 +144,6 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Расположение")
-
         addSpinner(
             root,
             arrayOf(
@@ -187,7 +159,6 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Формат даты")
-
         addSpinner(
             root,
             arrayOf(
@@ -236,10 +207,9 @@ class MainActivity : Activity() {
 
             inputType =
                 android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 
             imeOptions = EditorInfo.IME_ACTION_DONE
-
             setPadding(16, 16, 16, 16)
             setBackgroundColor(Color.rgb(40, 48, 62))
 
@@ -323,7 +293,6 @@ class MainActivity : Activity() {
 
                 OverlayService.start(this)
                 showMessage("Виджет запускается")
-
             } else {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
@@ -543,7 +512,6 @@ class MainActivity : Activity() {
             isAllCaps = false
             isFocusable = true
             isFocusableInTouchMode = true
-
             setTextColor(Color.WHITE)
             setPadding(16, 14, 16, 14)
 
@@ -627,7 +595,6 @@ class MainActivity : Activity() {
             }
 
             requestLocation(manager)
-
         } catch (_: Exception) {
             cityStatus.text =
                 "Не удалось получить местоположение. Введите город вручную"
@@ -690,7 +657,6 @@ class MainActivity : Activity() {
                     }
 
                     locationListener = null
-
                     cityStatus.text =
                         "Не удалось определить город. Попробуйте ещё раз или введите его вручную"
                 }
@@ -719,7 +685,6 @@ class MainActivity : Activity() {
 
                     if (!addresses.isNullOrEmpty()) {
                         val address = addresses[0]
-
                         city = address.locality
                             ?: address.subAdminArea
                             ?: address.adminArea
