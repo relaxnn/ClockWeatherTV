@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -69,10 +71,12 @@ class OverlayService : Service() {
 
         startForegroundServiceNotification()
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowManager =
+            getSystemService(WINDOW_SERVICE) as WindowManager
 
         lastWeather = prefs.getString("last_weather", "") ?: ""
-        lastWeatherIcon = prefs.getString("last_weather_icon", "") ?: ""
+        lastWeatherIcon =
+            prefs.getString("last_weather_icon", "") ?: ""
 
         createWidget()
         registerRefreshReceiver()
@@ -99,29 +103,38 @@ class OverlayService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-                .setContentTitle("Часы и погода")
-                .setContentText("Виджет работает")
-                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("Часы и погода")
-                .setContentText("Виджет работает")
-                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
-                .build()
-        }
+        val notification =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, channelId)
+                    .setContentTitle("Часы и погода")
+                    .setContentText("Виджет работает")
+                    .setSmallIcon(
+                        android.R.drawable.ic_menu_recent_history
+                    )
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+                    .setContentTitle("Часы и погода")
+                    .setContentText("Виджет работает")
+                    .setSmallIcon(
+                        android.R.drawable.ic_menu_recent_history
+                    )
+                    .build()
+            }
 
         startForeground(1, notification)
     }
 
     private fun registerRefreshReceiver() {
-        val filter = IntentFilter("com.clockweathertv.app.REFRESH")
+        val filter = IntentFilter(ACTION_REFRESH)
 
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(refreshReceiver, filter, RECEIVER_NOT_EXPORTED)
+            registerReceiver(
+                refreshReceiver,
+                filter,
+                RECEIVER_NOT_EXPORTED
+            )
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(refreshReceiver, filter)
@@ -179,10 +192,27 @@ class OverlayService : Service() {
         windowManager.addView(widget, params)
     }
 
-    private fun updateClock() {
-        if (clockView == null) return
+    private fun getDateLocale(): Locale {
+        val language = prefs.getString(
+            Prefs.LANGUAGE,
+            "ru"
+        ) ?: "ru"
 
-        val parts = mutableListOf<String>()
+        return when (language) {
+            "uk" -> Locale("uk", "UA")
+            "en" -> Locale.ENGLISH
+            "de" -> Locale.GERMAN
+            "nl" -> Locale("nl", "NL")
+            "fr" -> Locale.FRENCH
+            "es" -> Locale("es", "ES")
+            else -> Locale("ru", "RU")
+        }
+    }
+
+    private fun updateClock() {
+        val view = clockView ?: return
+
+        val parts = mutableListOf<Pair<String, Int>>()
 
         if (prefs.getBoolean(Prefs.CLOCK, true)) {
             val time = SimpleDateFormat(
@@ -190,7 +220,12 @@ class OverlayService : Service() {
                 Locale.getDefault()
             ).format(Date())
 
-            parts.add(time)
+            parts.add(
+                time to prefs.getInt(
+                    Prefs.CLOCK_COLOR,
+                    Prefs.DEFAULT_CLOCK_COLOR
+                )
+            )
         }
 
         if (prefs.getBoolean(Prefs.DATE, true)) {
@@ -201,10 +236,15 @@ class OverlayService : Service() {
 
             val date = SimpleDateFormat(
                 dateFormat,
-                Locale.getDefault()
+                getDateLocale()
             ).format(Date())
 
-            parts.add(date)
+            parts.add(
+                date to prefs.getInt(
+                    Prefs.DATE_COLOR,
+                    Prefs.DEFAULT_DATE_COLOR
+                )
+            )
         }
 
         if (prefs.getBoolean(Prefs.WEATHER, true)) {
@@ -225,17 +265,43 @@ class OverlayService : Service() {
                     }
                 }
 
-                parts.add(weatherText)
+                parts.add(
+                    weatherText to prefs.getInt(
+                        Prefs.WEATHER_COLOR,
+                        Prefs.DEFAULT_WEATHER_COLOR
+                    )
+                )
             }
         }
 
-        val signature = parts.joinToString("|")
+        val signature = parts.joinToString("|") {
+            it.first + it.second
+        }
 
         if (signature == lastRenderedSignature) return
 
         lastRenderedSignature = signature
-        clockView?.text = parts.joinToString("     ")
-        clockView?.setTextColor(Color.WHITE)
+
+        val text = SpannableStringBuilder()
+
+        parts.forEachIndexed { index, part ->
+            if (index > 0) {
+                text.append("     ")
+            }
+
+            val start = text.length
+            text.append(part.first)
+            val end = text.length
+
+            text.setSpan(
+                ForegroundColorSpan(part.second),
+                start,
+                end,
+                SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+
+        view.text = text
     }
 
     private fun loadWeather() {
@@ -248,7 +314,6 @@ class OverlayService : Service() {
 
         executor.execute {
             try {
-                // Исправленный вызов: передаём Context и название города
                 val result = WeatherManager.getWeather(
                     this@OverlayService,
                     city
@@ -259,9 +324,18 @@ class OverlayService : Service() {
                     lastWeatherIcon = result.icon
 
                     prefs.edit()
-                        .putString("last_weather", result.temperature)
-                        .putString("last_weather_icon", result.icon)
-                        .putString(Prefs.WEATHER_SOURCE, result.source)
+                        .putString(
+                            "last_weather",
+                            result.temperature
+                        )
+                        .putString(
+                            "last_weather_icon",
+                            result.icon
+                        )
+                        .putString(
+                            Prefs.WEATHER_SOURCE,
+                            result.source
+                        )
                         .putLong(
                             "last_weather_time",
                             System.currentTimeMillis()
@@ -298,4 +372,28 @@ class OverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_REFRESH =
+            "com.clockweathertv.app.REFRESH"
+
+        fun start(context: Context) {
+            val intent = Intent(
+                context,
+                OverlayService::class.java
+            )
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(
+                Intent(context, OverlayService::class.java)
+            )
+        }
+    }
 }
