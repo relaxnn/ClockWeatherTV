@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
 import android.location.Location
@@ -33,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var cityInput: EditText
     private lateinit var cityStatus: TextView
+    private lateinit var sizeLabel: TextView
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -51,8 +53,12 @@ class MainActivity : Activity() {
     )
 
     private val colorNames = arrayOf(
-        "Белый", "Жёлтый", "Голубой",
-        "Зелёный", "Красный", "Оранжевый"
+        "Белый",
+        "Жёлтый",
+        "Голубой",
+        "Зелёный",
+        "Красный",
+        "Оранжевый"
     )
 
     private val fontNames = arrayOf(
@@ -65,7 +71,7 @@ class MainActivity : Activity() {
         "Моноширинный",
         "Узкий",
         "С засечками",
-        "Рубленый"
+        "Рукописный"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +79,7 @@ class MainActivity : Activity() {
         prefs = Prefs.get(this)
         locationManager =
             getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
         buildInterface()
     }
 
@@ -81,8 +88,12 @@ class MainActivity : Activity() {
 
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false
+
             if (Settings.canDrawOverlays(this)) {
-                prefs.edit().putBoolean("widget_enabled", true).apply()
+                prefs.edit()
+                    .putBoolean("widget_enabled", true)
+                    .apply()
+
                 OverlayService.start(this)
                 showMessage("Разрешение получено. Виджет запускается")
             } else {
@@ -102,6 +113,7 @@ class MainActivity : Activity() {
     private fun applyFocus(view: View) {
         view.isFocusable = true
         view.isFocusableInTouchMode = true
+
         view.setOnFocusChangeListener { focusedView, hasFocus ->
             focusedView.foreground =
                 if (hasFocus) focusOverlay() else null
@@ -135,42 +147,21 @@ class MainActivity : Activity() {
         })
 
         addText(root, "Настройки отображения")
+
         addCheckBox(root, "Показывать часы", Prefs.CLOCK, true)
         addCheckBox(root, "Показывать дату", Prefs.DATE, true)
         addCheckBox(root, "Показывать погоду и город", Prefs.WEATHER, true)
 
-        addText(root, "Размер виджета: 1–10")
+        addText(root, "Размер виджета")
+        addSizeSlider(root)
 
-        val sizeSeekBar = SeekBar(this).apply {
-            max = 9
-            progress = (prefs.getInt(Prefs.SIZE, 5) - 1).coerceIn(0, 9)
-            applyFocus(this)
-
-            setOnSeekBarChangeListener(
-                object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(
-                        seekBar: SeekBar?,
-                        progress: Int,
-                        fromUser: Boolean
-                    ) {
-                        if (fromUser) {
-                            prefs.edit()
-                                .putInt(Prefs.SIZE, progress + 1)
-                                .apply()
-                            sendRefresh()
-                        }
-                    }
-
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                }
-            )
-        }
-
-        root.addView(sizeSeekBar)
-
-        addText(root, "Шрифт")
-        addSpinner(root, fontNames, Prefs.FONT, 0)
+        addText(root, "Шрифт виджета")
+        addSpinner(
+            root,
+            fontNames,
+            Prefs.FONT,
+            0
+        )
 
         addText(root, "Расположение")
         addSpinner(
@@ -188,6 +179,7 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Формат даты")
+
         val dateLocale = Locale("ru", "RU")
         val moscowTimeZone = TimeZone.getTimeZone("Europe/Moscow")
         val now = Date()
@@ -200,19 +192,41 @@ class MainActivity : Activity() {
             SimpleDateFormat("dd-MM-yyyy", dateLocale)
         )
 
-        dateFormats.forEach { it.timeZone = moscowTimeZone }
+        dateFormats.forEach {
+            it.timeZone = moscowTimeZone
+        }
 
-        val dateOptions = dateFormats.map { it.format(now) }.toTypedArray()
-        addSpinner(root, dateOptions, Prefs.DATE_FORMAT, 0)
+        val dateOptions = dateFormats.map {
+            it.format(now)
+        }.toTypedArray()
+
+        addSpinner(
+            root,
+            dateOptions,
+            Prefs.DATE_FORMAT,
+            0
+        )
 
         addText(root, "Цвет часов")
-        addColorSpinner(root, Prefs.CLOCK_COLOR, Prefs.DEFAULT_CLOCK_COLOR)
+        addColorSpinner(
+            root,
+            Prefs.CLOCK_COLOR,
+            Prefs.DEFAULT_CLOCK_COLOR
+        )
 
         addText(root, "Цвет даты")
-        addColorSpinner(root, Prefs.DATE_COLOR, Prefs.DEFAULT_DATE_COLOR)
+        addColorSpinner(
+            root,
+            Prefs.DATE_COLOR,
+            Prefs.DEFAULT_DATE_COLOR
+        )
 
         addText(root, "Цвет погоды")
-        addColorSpinner(root, Prefs.WEATHER_COLOR, Prefs.DEFAULT_WEATHER_COLOR)
+        addColorSpinner(
+            root,
+            Prefs.WEATHER_COLOR,
+            Prefs.DEFAULT_WEATHER_COLOR
+        )
 
         addText(root, "Город и погода")
 
@@ -222,35 +236,51 @@ class MainActivity : Activity() {
             setHintTextColor(Color.LTGRAY)
             textSize = 20f
             setSingleLine(true)
+
             inputType =
                 android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
             imeOptions = EditorInfo.IME_ACTION_DONE
             setPadding(20, 20, 20, 20)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+
             setBackgroundColor(Color.rgb(40, 48, 62))
+
             isFocusable = true
             isFocusableInTouchMode = true
             showSoftInputOnFocus = true
+
             setText(prefs.getString(Prefs.CITY, "") ?: "")
         }
 
         root.addView(
             cityInput,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 76
-            ).apply { bottomMargin = 10 }
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                76
+            ).apply {
+                bottomMargin = 10
+            }
         )
 
         addButton(root, "Ввести город / открыть клавиатуру") {
             cityInput.requestFocus()
             cityInput.setSelection(cityInput.text.length)
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(cityInput, InputMethodManager.SHOW_FORCED)
+
+            val imm = getSystemService(
+                INPUT_METHOD_SERVICE
+            ) as InputMethodManager
+
+            imm.showSoftInput(
+                cityInput,
+                InputMethodManager.SHOW_FORCED
+            )
         }
 
         addButton(root, "Сохранить город") {
             val city = cityInput.text.toString().trim()
+
             if (city.isBlank()) {
                 showMessage("Введите название города")
             } else {
@@ -258,7 +288,9 @@ class MainActivity : Activity() {
                     .putString(Prefs.CITY, city)
                     .putBoolean(Prefs.AUTO_CITY, false)
                     .apply()
+
                 cityStatus.text = "Выбран город: $city"
+
                 sendRefresh()
                 showMessage("Город сохранён")
             }
@@ -272,6 +304,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(Color.LTGRAY)
             setPadding(4, 8, 4, 12)
+
             text = if (prefs.getBoolean(Prefs.AUTO_CITY, false)) {
                 "Автоматический выбор города включён"
             } else {
@@ -280,32 +313,110 @@ class MainActivity : Activity() {
         }
 
         root.addView(cityStatus)
+
         addText(root, "Управление виджетом")
 
         addButton(root, "Включить виджет") {
             if (Settings.canDrawOverlays(this)) {
-                prefs.edit().putBoolean("widget_enabled", true).apply()
+                prefs.edit()
+                    .putBoolean("widget_enabled", true)
+                    .apply()
+
                 OverlayService.start(this)
                 showMessage("Виджет запускается")
             } else {
                 waitingForOverlayPermission = true
+
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
                 ).apply {
                     data = android.net.Uri.parse("package:$packageName")
                 }
+
                 startActivity(intent)
-                showMessage("Разрешите отображение поверх других приложений")
+
+                showMessage(
+                    "Разрешите отображение поверх других приложений"
+                )
             }
         }
 
         addButton(root, "Выключить виджет") {
-            prefs.edit().putBoolean("widget_enabled", false).apply()
+            prefs.edit()
+                .putBoolean("widget_enabled", false)
+                .apply()
+
             OverlayService.stop(this)
             showMessage("Виджет выключен")
         }
 
         setContentView(scroll)
+    }
+
+    private fun addSizeSlider(parent: LinearLayout) {
+        sizeLabel = TextView(this).apply {
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(4, 4, 4, 4)
+        }
+
+        parent.addView(sizeLabel)
+
+        val slider = SeekBar(this).apply {
+            max = 9
+            progress = (
+                prefs.getInt(Prefs.SIZE, 5) - 1
+            ).coerceIn(0, 9)
+
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+
+        fun updateLabel(value: Int) {
+            sizeLabel.text = "Размер: $value из 10"
+        }
+
+        updateLabel(slider.progress + 1)
+        applyFocus(slider)
+
+        slider.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    val value = progress + 1
+                    updateLabel(value)
+
+                    if (fromUser) {
+                        prefs.edit()
+                            .putInt(Prefs.SIZE, value)
+                            .apply()
+                    }
+                }
+
+                override fun onStartTrackingTouch(
+                    seekBar: SeekBar?
+                ) {
+                }
+
+                override fun onStopTrackingTouch(
+                    seekBar: SeekBar?
+                ) {
+                    sendRefresh()
+                }
+            }
+        )
+
+        parent.addView(
+            slider,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                65
+            )
+        )
     }
 
     private fun addText(parent: LinearLayout, value: String) {
@@ -328,13 +439,16 @@ class MainActivity : Activity() {
             textSize = 17f
             setTextColor(Color.WHITE)
             isChecked = prefs.getBoolean(key, defaultValue)
+
             setPadding(10, 10, 10, 10)
             applyFocus(this)
+
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(key, checked).apply()
                 sendRefresh()
             }
         }
+
         parent.addView(checkBox)
     }
 
@@ -345,6 +459,7 @@ class MainActivity : Activity() {
         defaultValue: Int
     ) {
         val spinner = Spinner(this)
+
         spinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -359,6 +474,7 @@ class MainActivity : Activity() {
 
         spinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
+
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
 
                 override fun onItemSelected(
@@ -375,7 +491,8 @@ class MainActivity : Activity() {
         parent.addView(
             spinner,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 65
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                65
             )
         )
     }
@@ -386,6 +503,7 @@ class MainActivity : Activity() {
         defaultColor: Int
     ) {
         val spinner = Spinner(this)
+
         spinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -394,12 +512,14 @@ class MainActivity : Activity() {
 
         val savedColor = prefs.getInt(key, defaultColor)
         val selected = colors.indexOf(savedColor)
+
         spinner.setSelection(if (selected >= 0) selected else 0)
 
         applyFocus(spinner)
 
         spinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
+
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
 
                 override fun onItemSelected(
@@ -408,7 +528,10 @@ class MainActivity : Activity() {
                     position: Int,
                     id: Long
                 ) {
-                    prefs.edit().putInt(key, colors[position]).apply()
+                    prefs.edit()
+                        .putInt(key, colors[position])
+                        .apply()
+
                     sendRefresh()
                 }
             }
@@ -416,7 +539,8 @@ class MainActivity : Activity() {
         parent.addView(
             spinner,
             LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 65
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                65
             )
         )
     }
@@ -434,8 +558,12 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
             setTextColor(Color.WHITE)
             setPadding(16, 14, 16, 14)
+
             applyFocus(this)
-            setOnClickListener { action() }
+
+            setOnClickListener {
+                action()
+            }
         }
 
         parent.addView(
@@ -452,7 +580,8 @@ class MainActivity : Activity() {
 
     private fun sendRefresh() {
         sendBroadcast(
-            Intent(OverlayService.ACTION_REFRESH).setPackage(packageName)
+            Intent(OverlayService.ACTION_REFRESH)
+                .setPackage(packageName)
         )
     }
 
@@ -481,6 +610,7 @@ class MainActivity : Activity() {
 
     private fun detectCity() {
         val manager = locationManager ?: return
+
         cityStatus.text = "Определяем местоположение..."
 
         try {
@@ -532,6 +662,7 @@ class MainActivity : Activity() {
                     manager.removeUpdates(this)
                 } catch (_: Exception) {
                 }
+
                 locationListener = null
                 resolveCity(location)
             }
@@ -541,10 +672,15 @@ class MainActivity : Activity() {
 
         try {
             var requested = false
+
             for (provider in manager.getProviders(true)) {
                 try {
                     manager.requestLocationUpdates(
-                        provider, 1000L, 0f, listener, Looper.getMainLooper()
+                        provider,
+                        1000L,
+                        0f,
+                        listener,
+                        Looper.getMainLooper()
                     )
                     requested = true
                 } catch (_: Exception) {
@@ -563,6 +699,7 @@ class MainActivity : Activity() {
                         manager.removeUpdates(listener)
                     } catch (_: Exception) {
                     }
+
                     locationListener = null
                     cityStatus.text =
                         "Не удалось определить город. Попробуйте ещё раз или введите его вручную"
@@ -577,11 +714,13 @@ class MainActivity : Activity() {
     private fun resolveCity(location: Location) {
         executor.execute {
             var city = ""
+
             try {
                 if (Geocoder.isPresent()) {
                     @Suppress("DEPRECATION")
                     val addresses = Geocoder(
-                        this, Locale("ru", "RU")
+                        this,
+                        Locale("ru", "RU")
                     ).getFromLocation(
                         location.latitude,
                         location.longitude,
@@ -603,13 +742,20 @@ class MainActivity : Activity() {
                 if (city.isNotBlank()) {
                     prefs.edit()
                         .putString(Prefs.CITY, city)
-                        .putFloat(Prefs.CITY_LAT, location.latitude.toFloat())
-                        .putFloat(Prefs.CITY_LON, location.longitude.toFloat())
+                        .putFloat(
+                            Prefs.CITY_LAT,
+                            location.latitude.toFloat()
+                        )
+                        .putFloat(
+                            Prefs.CITY_LON,
+                            location.longitude.toFloat()
+                        )
                         .putBoolean(Prefs.AUTO_CITY, true)
                         .apply()
 
                     cityInput.setText(city)
                     cityStatus.text = "Автоматически выбран город: $city"
+
                     sendRefresh()
                     showMessage("Город определён")
                 } else {
@@ -625,12 +771,18 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
 
         if (requestCode == LOCATION_REQUEST) {
-            if (grantResults.any {
+            if (
+                grantResults.any {
                     it == PackageManager.PERMISSION_GRANTED
-                }) {
+                }
+            ) {
                 detectCity()
             } else {
                 cityStatus.text =
@@ -640,7 +792,11 @@ class MainActivity : Activity() {
     }
 
     private fun showMessage(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     override fun onDestroy() {
@@ -653,6 +809,7 @@ class MainActivity : Activity() {
 
         executor.shutdownNow()
         handler.removeCallbacksAndMessages(null)
+
         super.onDestroy()
     }
 
