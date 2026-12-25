@@ -1,5 +1,4 @@
 
-
 package com.clockweathertv.app
 
 import android.app.Notification
@@ -49,6 +48,7 @@ class OverlayService : Service() {
 
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            lastRequestedCity = ""
             updateClock()
             loadWeather()
         }
@@ -85,6 +85,14 @@ class OverlayService : Service() {
         loadWeather()
 
         handler.post(clockRunnable)
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        return START_STICKY
     }
 
     private fun startForegroundServiceNotification() {
@@ -193,12 +201,9 @@ class OverlayService : Service() {
     }
 
     private fun getDateLocale(): Locale {
-        val language = prefs.getString(
-            Prefs.LANGUAGE,
-            "ru"
-        ) ?: "ru"
-
-        return when (language) {
+        return when (
+            prefs.getString(Prefs.LANGUAGE, "ru") ?: "ru"
+        ) {
             "uk" -> Locale("uk", "UA")
             "en" -> Locale.ENGLISH
             "de" -> Locale.GERMAN
@@ -206,6 +211,17 @@ class OverlayService : Service() {
             "fr" -> Locale.FRENCH
             "es" -> Locale("es", "ES")
             else -> Locale("ru", "RU")
+        }
+    }
+
+    private fun getDatePattern(): String {
+        return when (prefs.getInt(Prefs.DATE_FORMAT, 0)) {
+            0 -> "dd.MM.yyyy"
+            1 -> "d MMMM yyyy"
+            2 -> "EEEE, d MMMM"
+            3 -> "EEEE, d MMMM yyyy 'г.'"
+            4 -> "dd-MM-yyyy"
+            else -> "dd.MM.yyyy"
         }
     }
 
@@ -229,13 +245,8 @@ class OverlayService : Service() {
         }
 
         if (prefs.getBoolean(Prefs.DATE, true)) {
-            val dateFormat = prefs.getString(
-                Prefs.DATE_FORMAT,
-                "d MMMM yyyy"
-            ) ?: "d MMMM yyyy"
-
             val date = SimpleDateFormat(
-                dateFormat,
+                getDatePattern(),
                 getDateLocale()
             ).format(Date())
 
@@ -352,7 +363,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(clockRunnable)
+        handler.removeCallbacksAndMessages(null)
 
         try {
             unregisterReceiver(refreshReceiver)
