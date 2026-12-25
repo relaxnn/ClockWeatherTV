@@ -67,6 +67,7 @@ class OverlayService : Service() {
 
     private var lastRenderedSignature = ""
     private var lastWeather = ""
+    private var lastWeatherIcon = ""
     private var lastRequestedCity = ""
 
     private val clockRunnable = object : Runnable {
@@ -102,8 +103,11 @@ class OverlayService : Service() {
         createNotificationChannel()
         registerRefreshReceiver()
 
-        lastWeather = Prefs.get(this)
-            .getString("last_weather", "") ?: ""
+        val prefs = Prefs.get(this)
+
+        lastWeather = prefs.getString("last_weather", "") ?: ""
+        lastWeatherIcon =
+            prefs.getString("last_weather_icon", "") ?: ""
 
         handler.post(clockRunnable)
         handler.post(weatherRunnable)
@@ -188,7 +192,7 @@ class OverlayService : Service() {
         try {
             windowManager.addView(textView, params)
             isViewAdded = true
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             widgetView = null
             isViewAdded = false
             stopSelf()
@@ -211,8 +215,6 @@ class OverlayService : Service() {
         loadWeather()
     }
 
-    // В MainActivity расположение сохраняется числом от 0 до 5.
-    // Поэтому здесь тоже читаем его как Int.
     private fun applyPositionAndSize(
         existingParams: WindowManager.LayoutParams? = null
     ) {
@@ -252,33 +254,28 @@ class OverlayService : Service() {
                 params.x = margin
                 params.y = margin
             }
-
             1 -> {
                 params.gravity =
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 params.x = 0
                 params.y = margin
             }
-
             2 -> {
                 params.gravity = Gravity.TOP or Gravity.END
                 params.x = margin
                 params.y = margin
             }
-
             3 -> {
                 params.gravity = Gravity.BOTTOM or Gravity.START
                 params.x = margin
                 params.y = margin
             }
-
             4 -> {
                 params.gravity =
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 params.x = 0
                 params.y = margin
             }
-
             5 -> {
                 params.gravity = Gravity.BOTTOM or Gravity.END
                 params.x = margin
@@ -371,22 +368,23 @@ class OverlayService : Service() {
                 ""
             ) ?: ""
 
-            val weatherText = buildString {
-                if (city.isNotBlank()) {
+            if (city.isNotBlank()) {
+                val weatherText = buildString {
                     append(city)
-                    append(" ")
+
+                    if (lastWeatherIcon.isNotBlank()) {
+                        append(" ")
+                        append(lastWeatherIcon)
+                    }
+
+                    if (lastWeather.isNotBlank()) {
+                        append(" ")
+                        append(lastWeather)
+                    }
                 }
 
-                append(
-                    if (lastWeather.isNotBlank()) {
-                        lastWeather
-                    } else {
-                        "…"
-                    }
-                )
+                parts.add(weatherText to weatherColor)
             }
-
-            parts.add(weatherText to weatherColor)
         }
 
         val builder = SpannableStringBuilder()
@@ -460,6 +458,10 @@ class OverlayService : Service() {
                         result.temperature
                     )
                     .putString(
+                        "last_weather_icon",
+                        result.icon
+                    )
+                    .putString(
                         Prefs.WEATHER_SOURCE,
                         result.source
                     )
@@ -470,6 +472,7 @@ class OverlayService : Service() {
                     .apply()
 
                 lastWeather = result.temperature
+                lastWeatherIcon = result.icon
 
                 handler.post {
                     updateClock()
