@@ -1,4 +1,3 @@
-```kotlin
 package com.clockweathertv.app
 
 import android.content.Context
@@ -33,4 +32,3 @@ object Prefs {
     val DEFAULT_DATE_COLOR = Color.YELLOW
     val DEFAULT_WEATHER_COLOR = Color.CYAN
 }
-```
