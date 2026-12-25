@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
 
+    // Ожидаем возвращения из настроек разрешения.
+    private var waitingForOverlayPermission = false
+
     private val colors = intArrayOf(
         Color.WHITE,
         Color.YELLOW,
@@ -80,6 +83,25 @@ class MainActivity : Activity() {
             getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
         buildInterface()
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+
+            if (Settings.canDrawOverlays(this)) {
+                prefs.edit()
+                    .putBoolean("widget_enabled", true)
+                    .apply()
+
+                OverlayService.start(this)
+                showMessage("Разрешение получено. Виджет запускается")
+            } else {
+                showMessage("Разрешение не предоставлено")
+            }
+        }
     }
 
     private fun focusOverlay(): GradientDrawable {
@@ -235,8 +257,6 @@ class MainActivity : Activity() {
             showSoftInputOnFocus = true
 
             setText(prefs.getString(Prefs.CITY, "") ?: "")
-
-            // Белая рамка фокуса для поля города отключена.
         }
 
         root.addView(
@@ -311,6 +331,9 @@ class MainActivity : Activity() {
                 OverlayService.start(this)
                 showMessage("Виджет запускается")
             } else {
+                // Запоминаем, что пользователь хочет включить виджет.
+                waitingForOverlayPermission = true
+
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
                 ).apply {
