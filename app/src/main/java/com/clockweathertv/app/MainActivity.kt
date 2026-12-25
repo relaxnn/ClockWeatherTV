@@ -249,7 +249,10 @@ class MainActivity : Activity() {
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setPadding(16, 16, 16, 16)
+
+            setPadding(20, 20, 20, 20)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+
             setBackgroundColor(Color.rgb(40, 48, 62))
 
             isFocusable = true
@@ -263,7 +266,7 @@ class MainActivity : Activity() {
             cityInput,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                64
+                76
             ).apply {
                 bottomMargin = 10
             }
@@ -323,7 +326,6 @@ class MainActivity : Activity() {
 
         addButton(root, "Включить виджет") {
             if (Settings.canDrawOverlays(this)) {
-
                 prefs.edit()
                     .putBoolean("widget_enabled", true)
                     .apply()
@@ -354,7 +356,6 @@ class MainActivity : Activity() {
         }
 
         addButton(root, "Выключить виджет") {
-
             prefs.edit()
                 .putBoolean("widget_enabled", false)
                 .apply()
