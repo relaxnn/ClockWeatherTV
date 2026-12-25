@@ -1,65 +1,38 @@
 
 package com.clockweathertv.app
 
+import android.Manifest
 import android.app.Activity
-import android.os.Bundle
+import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import android.content.pm.PackageManager
 import android.graphics.Color
-import android.text.InputType
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
-    private val sizes = listOf(
-        "Совсем маленький",
-        "Маленький",
-        "Средний",
-        "Большой",
-        "Очень большой"
-    )
+    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var cityInput: EditText
+    private lateinit var cityStatus: TextView
 
-    private val positions = listOf(
-        "Слева вверху",
-        "По центру вверху",
-        "Справа вверху",
-        "Слева внизу",
-        "По центру снизу",
-        "Справа внизу"
-    )
+    private val executor = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
 
-    private val languages = listOf(
-        "Русский",
-        "Українська",
-        "English",
-        "Deutsch",
-        "Nederlands",
-        "Français",
-        "Español"
-    )
-
-    private val languageCodes =
-        listOf("ru", "uk", "en", "de", "nl", "fr", "es")
-
-    private val dateFormats = listOf(
-        "24.12.2026",
-        "24 декабря 2026",
-        "Четверг, 24 декабря",
-        "Четверг, 24 декабря 2026 г.",
-        "24-12-2026"
-    )
-
-    private val colorNames = listOf(
-        "Белый",
-        "Жёлтый",
-        "Голубой",
-        "Зелёный",
-        "Красный",
-        "Оранжевый"
-    )
+    private var locationManager: LocationManager? = null
+    private var locationListener: LocationListener? = null
 
     private val colors = intArrayOf(
         Color.WHITE,
@@ -70,310 +43,642 @@ class MainActivity : Activity() {
         0xFFFF9800.toInt()
     )
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private val colorNames = arrayOf(
+        "Белый",
+        "Жёлтый",
+        "Голубой",
+        "Зелёный",
+        "Красный",
+        "Оранжевый"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildScreen()
+
+        prefs = Prefs.get(this)
+        locationManager =
+            getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
+        buildInterface()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (Settings.canDrawOverlays(this)) {
-            // Разрешение проверяется перед запуском виджета
-        }
-    }
-
-    private fun buildScreen() {
-        val prefs = Prefs.get(this)
-
+    private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(32), dp(24), dp(32), dp(24))
-            setBackgroundColor(Color.rgb(17, 24, 39))
-        }
-
-        val title = TextView(this).apply {
-            text = "ЧАСЫ И ПОГОДА"
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, dp(6))
-        }
-
-        val subtitle = TextView(this).apply {
-            text = "Настройки виджета для Android TV"
-            textSize = 17f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 0, 0, dp(18))
+            setPadding(22, 18, 22, 22)
+            setBackgroundColor(Color.rgb(20, 25, 35))
         }
 
         val scroll = ScrollView(this)
+        scroll.addView(root)
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val title = TextView(this).apply {
+            text = "ЧАСЫ И ПОГОДА"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(8, 12, 8, 12)
         }
 
-        fun heading(text: String) {
-            content.addView(TextView(this).apply {
-                this.text = text
-                textSize = 21f
-                setTextColor(Color.rgb(100, 190, 255))
-                setPadding(0, dp(20), 0, dp(8))
-            })
-        }
+        root.addView(title)
 
-        fun addSpinner(
-            titleText: String,
-            items: List<String>,
-            selected: Int,
-            onSelected: (Int) -> Unit
-        ) {
-            heading(titleText)
+        addText(root, "Настройки отображения")
 
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    items
-                )
-                setSelection(selected.coerceIn(items.indices))
-                isFocusable = true
-                isFocusableInTouchMode = true
+        addCheckBox(
+            root,
+            "Показывать часы",
+            Prefs.CLOCK,
+            true
+        )
 
-                onItemSelectedListener =
-                    object : AdapterView.OnItemSelectedListener {
-                        override fun onNothingSelected(
-                            parent: AdapterView<*>?
-                        ) {}
+        addCheckBox(
+            root,
+            "Показывать дату",
+            Prefs.DATE,
+            true
+        )
 
-                        override fun onItemSelected(
-                            parent: AdapterView<*>?,
-                            view: View?,
-                            position: Int,
-                            id: Long
-                        ) {
-                            onSelected(position)
-                        }
-                    }
-            }
+        addCheckBox(
+            root,
+            "Показывать погоду и город",
+            Prefs.WEATHER,
+            true
+        )
 
-            content.addView(
-                spinner,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(58)
-                )
+        addText(root, "Размер виджета")
+
+        addSpinner(
+            root,
+            arrayOf(
+                "Совсем маленький",
+                "Маленький",
+                "Средний",
+                "Большой",
+                "Очень большой"
+            ),
+            Prefs.SIZE,
+            2
+        )
+
+        addText(root, "Расположение")
+
+        addSpinner(
+            root,
+            arrayOf(
+                "Слева вверху",
+                "По центру вверху",
+                "Справа вверху",
+                "Слева внизу",
+                "По центру снизу",
+                "Справа внизу"
+            ),
+            Prefs.POSITION,
+            0
+        )
+
+        addText(root, "Формат даты")
+
+        addSpinner(
+            root,
+            arrayOf(
+                "24.12.2026",
+                "24 декабря 2026",
+                "Четверг, 24 декабря",
+                "Четверг, 24 декабря 2026 г.",
+                "24-12-2026"
+            ),
+            Prefs.DATE_FORMAT,
+            0
+        )
+
+        addText(root, "Язык даты")
+
+        addSpinner(
+            root,
+            arrayOf(
+                "Русский",
+                "Украинский",
+                "English",
+                "Deutsch",
+                "Nederlands",
+                "Français",
+                "Español"
+            ),
+            Prefs.LANGUAGE,
+            0
+        )
+
+        addText(root, "Цвет часов")
+
+        addColorSpinner(
+            root,
+            Prefs.CLOCK_COLOR,
+            Prefs.DEFAULT_CLOCK_COLOR
+        )
+
+        addText(root, "Цвет даты")
+
+        addColorSpinner(
+            root,
+            Prefs.DATE_COLOR,
+            Prefs.DEFAULT_DATE_COLOR
+        )
+
+        addText(root, "Цвет погоды")
+
+        addColorSpinner(
+            root,
+            Prefs.WEATHER_COLOR,
+            Prefs.DEFAULT_WEATHER_COLOR
+        )
+
+        addText(root, "Город и погода")
+
+        cityInput = EditText(this).apply {
+            hint = "Введите название города"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            textSize = 17f
+            setSingleLine(true)
+            setPadding(12, 10, 12, 10)
+            setBackgroundColor(Color.rgb(40, 48, 62))
+
+            setText(
+                prefs.getString(Prefs.CITY, "") ?: ""
             )
         }
 
-        fun addCheck(
-            text: String,
-            key: String,
-            defaultValue: Boolean
-        ) {
-            val check = CheckBox(this).apply {
-                this.text = text
-                textSize = 18f
-                setTextColor(Color.WHITE)
-                isChecked = prefs.getBoolean(key, defaultValue)
-                isFocusable = true
+        root.addView(
+            cityInput,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 10
+            }
+        )
 
-                setOnCheckedChangeListener { _, checked ->
-                    prefs.edit().putBoolean(key, checked).apply()
-                    refreshWidget()
+        addButton(root, "Сохранить город") {
+            val city = cityInput.text.toString().trim()
+
+            if (city.isBlank()) {
+                showMessage("Введите название города")
+            } else {
+                prefs.edit()
+                    .putString(Prefs.CITY, city)
+                    .putBoolean(Prefs.AUTO_CITY, false)
+                    .apply()
+
+                cityStatus.text = "Выбран город: $city"
+                sendRefresh()
+                showMessage("Город сохранён")
+            }
+        }
+
+        addButton(root, "Определить город автоматически") {
+            startAutomaticCityDetection()
+        }
+
+        cityStatus = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(4, 8, 4, 12)
+            text = if (
+                prefs.getBoolean(Prefs.AUTO_CITY, false)
+            ) {
+                "Автоматический выбор города включён"
+            } else {
+                "Используется ручной выбор города"
+            }
+        }
+
+        root.addView(cityStatus)
+
+        addText(root, "Управление виджетом")
+
+        addButton(root, "Включить виджет") {
+            if (Settings.canDrawOverlays(this)) {
+                OverlayService.start(this)
+                showMessage("Виджет запускается")
+            } else {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+                ).apply {
+                    data = android.net.Uri.parse(
+                        "package:$packageName"
+                    )
+                }
+
+                startActivity(intent)
+                showMessage(
+                    "Разрешите отображение поверх других приложений"
+                )
+            }
+        }
+
+        addButton(root, "Обновить настройки виджета") {
+            sendRefresh()
+            showMessage("Настройки обновлены")
+        }
+
+        addButton(root, "Выключить виджет") {
+            OverlayService.stop(this)
+            showMessage("Виджет выключен")
+        }
+
+        setContentView(scroll)
+    }
+
+    private fun addText(parent: LinearLayout, value: String) {
+        val text = TextView(this).apply {
+            text = value
+            textSize = 18f
+            setTextColor(0xFF80CBC4.toInt())
+            setPadding(4, 18, 4, 8)
+        }
+
+        parent.addView(text)
+    }
+
+    private fun addCheckBox(
+        parent: LinearLayout,
+        label: String,
+        key: String,
+        defaultValue: Boolean
+    ) {
+        val checkBox = CheckBox(this).apply {
+            text = label
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(key, defaultValue)
+
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(key, checked).apply()
+                sendRefresh()
+            }
+        }
+
+        parent.addView(checkBox)
+    }
+
+    private fun addSpinner(
+        parent: LinearLayout,
+        items: Array<String>,
+        key: String,
+        defaultValue: Int
+    ) {
+        val spinner = Spinner(this)
+
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            items
+        )
+
+        spinner.setSelection(
+            prefs.getInt(key, defaultValue)
+                .coerceIn(items.indices)
+        )
+
+        spinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    prefs.edit().putInt(key, position).apply()
+                    sendRefresh()
                 }
             }
 
-            content.addView(check)
+        parent.addView(
+            spinner,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun addColorSpinner(
+        parent: LinearLayout,
+        key: String,
+        defaultColor: Int
+    ) {
+        val spinner = Spinner(this)
+
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            colorNames
+        )
+
+        val savedColor = prefs.getInt(key, defaultColor)
+        val selected = colors.indexOf(savedColor)
+
+        spinner.setSelection(
+            if (selected >= 0) selected else 0
+        )
+
+        spinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    prefs.edit()
+                        .putInt(key, colors[position])
+                        .apply()
+
+                    sendRefresh()
+                }
+            }
+
+        parent.addView(
+            spinner,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun addButton(
+        parent: LinearLayout,
+        label: String,
+        action: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            text = label
+            textSize = 16f
+            isAllCaps = false
+            setOnClickListener { action() }
         }
 
-        heading("Что показывать")
-        addCheck("Часы", Prefs.CLOCK, true)
-        addCheck("Дата", Prefs.DATE, true)
-        addCheck("Погода", Prefs.WEATHER, true)
+        parent.addView(
+            button,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 6
+                bottomMargin = 6
+            }
+        )
+    }
 
-        addSpinner(
-            "Размер виджета",
-            sizes,
-            prefs.getInt(Prefs.SIZE, 2)
+    private fun sendRefresh() {
+        sendBroadcast(
+            Intent(OverlayService.ACTION_REFRESH)
+                .setPackage(packageName)
+        )
+    }
+
+    private fun startAutomaticCityDetection() {
+        val fineGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+
+        val coarseGranted =
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                LOCATION_REQUEST
+            )
+            return
+        }
+
+        detectCity()
+    }
+
+    private fun detectCity() {
+        val manager = locationManager ?: return
+
+        cityStatus.text = "Определяем местоположение..."
+
+        try {
+            val providers = manager.getProviders(true)
+
+            var lastLocation: Location? = null
+
+            for (provider in providers) {
+                val location = try {
+                    manager.getLastKnownLocation(provider)
+                } catch (_: SecurityException) {
+                    null
+                }
+
+                if (
+                    location != null &&
+                    (lastLocation == null ||
+                        location.time > lastLocation.time)
+                ) {
+                    lastLocation = location
+                }
+            }
+
+            if (lastLocation != null) {
+                resolveCity(lastLocation)
+                return
+            }
+
+            requestLocation(manager)
+
+        } catch (_: Exception) {
+            cityStatus.text =
+                "Не удалось получить местоположение. Введите город вручную"
+        }
+    }
+
+    private fun requestLocation(manager: LocationManager) {
+        if (
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+                PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) !=
+                PackageManager.PERMISSION_GRANTED
         ) {
-            prefs.edit().putInt(Prefs.SIZE, it).apply()
-            refreshWidget()
+            cityStatus.text = "Нет разрешения на определение местоположения"
+            return
         }
 
-        addSpinner(
-            "Расположение",
-            positions,
-            prefs.getInt(Prefs.POSITION, 0)
-        ) {
-            prefs.edit().putInt(Prefs.POSITION, it).apply()
-            refreshWidget()
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                try {
+                    manager.removeUpdates(this)
+                } catch (_: Exception) {
+                }
+
+                locationListener = null
+                resolveCity(location)
+            }
         }
 
-        heading("Город")
+        locationListener = listener
 
-        val cityInput = EditText(this).apply {
-            hint = "Введите название города"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT
-            setText(prefs.getString(Prefs.CITY, "") ?: "")
-            isFocusable = true
+        try {
+            var requested = false
+
+            for (provider in manager.getProviders(true)) {
+                try {
+                    manager.requestLocationUpdates(
+                        provider,
+                        1000L,
+                        0f,
+                        listener,
+                        Looper.getMainLooper()
+                    )
+                    requested = true
+                } catch (_: Exception) {
+                }
+            }
+
+            if (!requested) {
+                cityStatus.text =
+                    "Местоположение недоступно. Введите город вручную"
+                return
+            }
+
+            handler.postDelayed({
+                if (locationListener === listener) {
+                    try {
+                        manager.removeUpdates(listener)
+                    } catch (_: Exception) {
+                    }
+
+                    locationListener = null
+
+                    cityStatus.text =
+                        "Не удалось определить город. Попробуйте ещё раз или введите его вручную"
+                }
+            }, 20000L)
+
+        } catch (_: SecurityException) {
+            cityStatus.text = "Нет разрешения на местоположение"
         }
+    }
 
-        content.addView(cityInput)
+    private fun resolveCity(location: Location) {
+        executor.execute {
+            var city = ""
 
-        val saveCity = Button(this).apply {
-            text = "Сохранить город"
-            isFocusable = true
+            try {
+                if (Geocoder.isPresent()) {
+                    @Suppress("DEPRECATION")
+                    val addresses = Geocoder(
+                        this,
+                        Locale("ru", "RU")
+                    ).getFromLocation(
+                        location.latitude,
+                        location.longitude,
+                        1
+                    )
 
-            setOnClickListener {
-                val city = cityInput.text.toString().trim()
+                    if (!addresses.isNullOrEmpty()) {
+                        val address = addresses[0]
 
+                        city = address.locality
+                            ?: address.subAdminArea
+                            ?: address.adminArea
+                            ?: ""
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            runOnUiThread {
                 if (city.isNotBlank()) {
                     prefs.edit()
                         .putString(Prefs.CITY, city)
+                        .putFloat(
+                            Prefs.CITY_LAT,
+                            location.latitude.toFloat()
+                        )
+                        .putFloat(
+                            Prefs.CITY_LON,
+                            location.longitude.toFloat()
+                        )
+                        .putBoolean(Prefs.AUTO_CITY, true)
                         .apply()
 
-                    refreshWidget()
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Город сохранён",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    cityInput.setText(city)
+                    cityStatus.text =
+                        "Автоматически выбран город: $city"
+
+                    sendRefresh()
+                    showMessage("Город определён")
                 } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Введите название города",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    cityStatus.text =
+                        "Не удалось определить название города. Введите его вручную"
                 }
             }
         }
-
-        content.addView(saveCity)
-
-        addSpinner(
-            "Язык",
-            languages,
-            languageCodes.indexOf(
-                prefs.getString(Prefs.LANGUAGE, "ru")
-            ).coerceAtLeast(0)
-        ) {
-            prefs.edit()
-                .putString(Prefs.LANGUAGE, languageCodes[it])
-                .apply()
-            refreshWidget()
-        }
-
-        addSpinner(
-            "Формат даты",
-            dateFormats,
-            prefs.getInt(Prefs.DATE_FORMAT, 0)
-        ) {
-            prefs.edit().putInt(Prefs.DATE_FORMAT, it).apply()
-            refreshWidget()
-        }
-
-        fun addColorSpinner(
-            titleText: String,
-            key: String,
-            defaultColor: Int
-        ) {
-            val selected = colors.indexOf(
-                prefs.getInt(key, defaultColor)
-            ).coerceAtLeast(0)
-
-            addSpinner(titleText, colorNames, selected) {
-                prefs.edit().putInt(key, colors[it]).apply()
-                refreshWidget()
-            }
-        }
-
-        heading("Цвета")
-
-        addColorSpinner(
-            "Цвет часов",
-            Prefs.CLOCK_COLOR,
-            Color.WHITE
-        )
-
-        addColorSpinner(
-            "Цвет даты",
-            Prefs.DATE_COLOR,
-            Color.YELLOW
-        )
-
-        addColorSpinner(
-            "Цвет погоды",
-            Prefs.WEATHER_COLOR,
-            Color.CYAN
-        )
-
-        heading("Управление")
-
-        val start = Button(this).apply {
-            text = "ВКЛЮЧИТЬ ВИДЖЕТ"
-            textSize = 18f
-            isFocusable = true
-
-            setOnClickListener {
-                if (Settings.canDrawOverlays(this@MainActivity)) {
-                    OverlayService.start(this@MainActivity)
-                } else {
-                    try {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    } catch (_: Exception) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Откройте разрешение поверх других приложений в настройках",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-            }
-        }
-
-        val stop = Button(this).apply {
-            text = "ВЫКЛЮЧИТЬ ВИДЖЕТ"
-            textSize = 18f
-            isFocusable = true
-
-            setOnClickListener {
-                OverlayService.stop(this@MainActivity)
-            }
-        }
-
-        content.addView(start)
-        content.addView(stop)
-
-        scroll.addView(content)
-
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-
-        setContentView(root)
     }
 
-    private fun refreshWidget() {
-        sendBroadcast(
-            Intent(OverlayService.ACTION_REFRESH)
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
         )
+
+        if (requestCode == LOCATION_REQUEST) {
+            if (
+                grantResults.isNotEmpty() &&
+                grantResults.any {
+                    it == PackageManager.PERMISSION_GRANTED
+                }
+            ) {
+                detectCity()
+            } else {
+                cityStatus.text =
+                    "Разрешение не предоставлено. Можно ввести город вручную"
+            }
+        }
+    }
+
+    private fun showMessage(message: String) {
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    override fun onDestroy() {
+        locationListener?.let {
+            try {
+                locationManager?.removeUpdates(it)
+            } catch (_: Exception) {
+            }
+        }
+
+        executor.shutdownNow()
+        handler.removeCallbacksAndMessages(null)
+
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val LOCATION_REQUEST = 100
     }
 }
