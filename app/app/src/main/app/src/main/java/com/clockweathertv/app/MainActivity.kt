@@ -11,7 +11,6 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -52,10 +51,25 @@ class MainActivity : Activity() {
         "Оранжевый"
     )
 
+    private val languageNames = arrayOf(
+        "Русский",
+        "Украинский",
+        "English",
+        "Deutsch",
+        "Nederlands",
+        "Français",
+        "Español"
+    )
+
+    private val languageCodes = arrayOf(
+        "ru", "uk", "en", "de", "nl", "fr", "es"
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         prefs = Prefs.get(this)
+
         locationManager =
             getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
@@ -84,26 +98,9 @@ class MainActivity : Activity() {
 
         addText(root, "Настройки отображения")
 
-        addCheckBox(
-            root,
-            "Показывать часы",
-            Prefs.CLOCK,
-            true
-        )
-
-        addCheckBox(
-            root,
-            "Показывать дату",
-            Prefs.DATE,
-            true
-        )
-
-        addCheckBox(
-            root,
-            "Показывать погоду и город",
-            Prefs.WEATHER,
-            true
-        )
+        addCheckBox(root, "Показывать часы", Prefs.CLOCK, true)
+        addCheckBox(root, "Показывать дату", Prefs.DATE, true)
+        addCheckBox(root, "Показывать погоду и город", Prefs.WEATHER, true)
 
         addText(root, "Размер виджета")
 
@@ -152,24 +149,9 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Язык даты")
-
-        addSpinner(
-            root,
-            arrayOf(
-                "Русский",
-                "Украинский",
-                "English",
-                "Deutsch",
-                "Nederlands",
-                "Français",
-                "Español"
-            ),
-            Prefs.LANGUAGE,
-            0
-        )
+        addLanguageSpinner(root)
 
         addText(root, "Цвет часов")
-
         addColorSpinner(
             root,
             Prefs.CLOCK_COLOR,
@@ -177,7 +159,6 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Цвет даты")
-
         addColorSpinner(
             root,
             Prefs.DATE_COLOR,
@@ -185,7 +166,6 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Цвет погоды")
-
         addColorSpinner(
             root,
             Prefs.WEATHER_COLOR,
@@ -203,9 +183,7 @@ class MainActivity : Activity() {
             setPadding(12, 10, 12, 10)
             setBackgroundColor(Color.rgb(40, 48, 62))
 
-            setText(
-                prefs.getString(Prefs.CITY, "") ?: ""
-            )
+            setText(prefs.getString(Prefs.CITY, "") ?: "")
         }
 
         root.addView(
@@ -243,9 +221,8 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(Color.LTGRAY)
             setPadding(4, 8, 4, 12)
-            text = if (
-                prefs.getBoolean(Prefs.AUTO_CITY, false)
-            ) {
+
+            text = if (prefs.getBoolean(Prefs.AUTO_CITY, false)) {
                 "Автоматический выбор города включён"
             } else {
                 "Используется ручной выбор города"
@@ -264,12 +241,11 @@ class MainActivity : Activity() {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
                 ).apply {
-                    data = android.net.Uri.parse(
-                        "package:$packageName"
-                    )
+                    data = android.net.Uri.parse("package:$packageName")
                 }
 
                 startActivity(intent)
+
                 showMessage(
                     "Разрешите отображение поверх других приложений"
                 )
@@ -291,7 +267,7 @@ class MainActivity : Activity() {
 
     private fun addText(parent: LinearLayout, value: String) {
         val text = TextView(this).apply {
-            text = value
+            this.text = value
             textSize = 18f
             setTextColor(0xFF80CBC4.toInt())
             setPadding(4, 18, 4, 8)
@@ -336,8 +312,7 @@ class MainActivity : Activity() {
         )
 
         spinner.setSelection(
-            prefs.getInt(key, defaultValue)
-                .coerceIn(items.indices)
+            prefs.getInt(key, defaultValue).coerceIn(items.indices)
         )
 
         spinner.onItemSelectedListener =
@@ -352,6 +327,53 @@ class MainActivity : Activity() {
                     id: Long
                 ) {
                     prefs.edit().putInt(key, position).apply()
+                    sendRefresh()
+                }
+            }
+
+        parent.addView(
+            spinner,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun addLanguageSpinner(parent: LinearLayout) {
+        val spinner = Spinner(this)
+
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            languageNames
+        )
+
+        val savedCode = prefs.getString(
+            Prefs.LANGUAGE,
+            "ru"
+        ) ?: "ru"
+
+        val selected = languageCodes.indexOf(savedCode)
+            .let { if (it >= 0) it else 0 }
+
+        spinner.setSelection(selected)
+
+        spinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    prefs.edit()
+                        .putString(Prefs.LANGUAGE, languageCodes[position])
+                        .apply()
+
                     sendRefresh()
                 }
             }
@@ -381,9 +403,7 @@ class MainActivity : Activity() {
         val savedColor = prefs.getInt(key, defaultColor)
         val selected = colors.indexOf(savedColor)
 
-        spinner.setSelection(
-            if (selected >= 0) selected else 0
-        )
+        spinner.setSelection(if (selected >= 0) selected else 0)
 
         spinner.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
@@ -474,7 +494,6 @@ class MainActivity : Activity() {
 
         try {
             val providers = manager.getProviders(true)
-
             var lastLocation: Location? = null
 
             for (provider in providers) {
@@ -617,8 +636,7 @@ class MainActivity : Activity() {
                         .apply()
 
                     cityInput.setText(city)
-                    cityStatus.text =
-                        "Автоматически выбран город: $city"
+                    cityStatus.text = "Автоматически выбран город: $city"
 
                     sendRefresh()
                     showMessage("Город определён")
@@ -643,7 +661,6 @@ class MainActivity : Activity() {
 
         if (requestCode == LOCATION_REQUEST) {
             if (
-                grantResults.isNotEmpty() &&
                 grantResults.any {
                     it == PackageManager.PERMISSION_GRANTED
                 }
