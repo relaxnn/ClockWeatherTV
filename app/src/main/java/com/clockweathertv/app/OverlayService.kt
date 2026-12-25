@@ -32,6 +32,8 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var widget: LinearLayout
 
+    private var widgetParams: WindowManager.LayoutParams? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -49,6 +51,7 @@ class OverlayService : Service() {
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             lastRequestedCity = ""
+            applyWidgetPosition()
             applyWidgetSize()
             updateClock()
             loadWeather()
@@ -164,7 +167,7 @@ class OverlayService : Service() {
 
         widget.addView(clockView)
 
-        val params = WindowManager.LayoutParams(
+        widgetParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -177,6 +180,14 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         )
+
+        applyWidgetPosition()
+
+        windowManager.addView(widget, widgetParams)
+    }
+
+    private fun applyWidgetPosition() {
+        val params = widgetParams ?: return
 
         val position = prefs.getInt(Prefs.POSITION, 0)
 
@@ -193,7 +204,12 @@ class OverlayService : Service() {
         params.x = 20
         params.y = 20
 
-        windowManager.addView(widget, params)
+        if (::widget.isInitialized) {
+            try {
+                windowManager.updateViewLayout(widget, params)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun getWidgetTextSize(): Float {
@@ -388,6 +404,8 @@ class OverlayService : Service() {
             } catch (_: Exception) {
             }
         }
+
+        widgetParams = null
 
         executor.shutdownNow()
 
