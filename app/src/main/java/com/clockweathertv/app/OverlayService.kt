@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -38,7 +39,6 @@ class OverlayService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
 
     private var clockView: TextView? = null
-
     private var lastRenderedSignature = ""
     private var lastWeather = ""
     private var lastWeatherIcon = ""
@@ -161,6 +161,7 @@ class OverlayService : Service() {
 
         clockView = TextView(this).apply {
             textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
             setTextColor(Color.WHITE)
             setShadowLayer(4f, 2f, 2f, Color.BLACK)
         }
@@ -213,33 +214,43 @@ class OverlayService : Service() {
     }
 
     private fun getWidgetTextSize(): Float {
-        return when (prefs.getInt(Prefs.SIZE, 2)) {
-            0 -> 10f
-            1 -> 18f
-            2 -> 22f
-            3 -> 27f
-            4 -> 32f
-            else -> 22f
+        val size = prefs.getInt(Prefs.SIZE, 5).coerceIn(1, 10)
+        return 12f + (size - 1) * 3f
+    }
+
+    private fun getWidgetTypeface(): Typeface {
+        return when (prefs.getInt(Prefs.FONT, 0).coerceIn(0, 9)) {
+            0 -> Typeface.DEFAULT
+            1 -> Typeface.create("sans-serif-thin", Typeface.NORMAL)
+            2 -> Typeface.DEFAULT_BOLD
+            3 -> Typeface.create("serif", Typeface.NORMAL)
+            4 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            5 -> Typeface.create("sans-serif-rounded", Typeface.NORMAL)
+            6 -> Typeface.MONOSPACE
+            7 -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+            8 -> Typeface.create("casual", Typeface.NORMAL)
+            9 -> Typeface.create("cursive", Typeface.NORMAL)
+            else -> Typeface.DEFAULT
         }
     }
 
     private fun applyWidgetSize() {
-        clockView?.textSize = getWidgetTextSize()
-        clockView?.requestLayout()
+        clockView?.apply {
+            textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
+            requestLayout()
+        }
+
+        widgetParams?.let {
+            try {
+                windowManager.updateViewLayout(widget, it)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun getDateLocale(): Locale {
-        return when (
-            prefs.getString(Prefs.LANGUAGE, "ru") ?: "ru"
-        ) {
-            "uk" -> Locale("uk", "UA")
-            "en" -> Locale.ENGLISH
-            "de" -> Locale.GERMAN
-            "nl" -> Locale("nl", "NL")
-            "fr" -> Locale.FRENCH
-            "es" -> Locale("es", "ES")
-            else -> Locale("ru", "RU")
-        }
+        return Locale("ru", "RU")
     }
 
     private fun getDatePattern(): String {
