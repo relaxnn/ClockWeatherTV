@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
@@ -19,6 +18,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -80,35 +80,48 @@ class MainActivity : Activity() {
         buildInterface()
     }
 
-    private fun focusOverlay(): StateListDrawable {
-        val states = StateListDrawable()
-
-        val focused = GradientDrawable().apply {
-            setColor(0x3340C4FF)
-            setStroke(4, Color.CYAN)
-            cornerRadius = 10f
+    // Белая подсветка выбранного элемента
+    private fun focusOverlay(): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(0x44FFFFFF)
+            setStroke(4, Color.WHITE)
+            cornerRadius = 12f
         }
-
-        val normal = GradientDrawable().apply {
-            setColor(Color.TRANSPARENT)
-        }
-
-        states.addState(
-            intArrayOf(android.R.attr.state_focused),
-            focused
-        )
-
-        states.addState(
-            intArrayOf(),
-            normal
-        )
-
-        return states
     }
 
     private fun applyFocus(view: View) {
-        view.foreground = focusOverlay()
+        val normalBackground = view.background
+
+        val normalTextColor = if (view is TextView) {
+            view.currentTextColor
+        } else {
+            Color.WHITE
+        }
+
         view.isFocusable = true
+        view.isFocusableInTouchMode = true
+
+        view.setOnFocusChangeListener { focusedView, hasFocus ->
+            if (hasFocus) {
+                focusedView.background = focusOverlay()
+
+                if (focusedView is TextView) {
+                    focusedView.setTextColor(Color.BLACK)
+                }
+
+                focusedView.scaleX = 1.03f
+                focusedView.scaleY = 1.03f
+            } else {
+                focusedView.background = normalBackground
+
+                if (focusedView is TextView) {
+                    focusedView.setTextColor(normalTextColor)
+                }
+
+                focusedView.scaleX = 1f
+                focusedView.scaleY = 1f
+            }
+        }
     }
 
     private fun buildInterface() {
@@ -116,13 +129,15 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 18, 22, 22)
             setBackgroundColor(Color.rgb(20, 25, 35))
-            isFocusable = true
-            isFocusableInTouchMode = true
+            isFocusable = false
+            isFocusableInTouchMode = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         }
 
         val scroll = ScrollView(this).apply {
             isFocusable = false
             isFocusableInTouchMode = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         }
 
         scroll.addView(root)
@@ -330,8 +345,6 @@ class MainActivity : Activity() {
         }
 
         setContentView(scroll)
-
-        root.requestFocus()
     }
 
     private fun addText(parent: LinearLayout, value: String) {
