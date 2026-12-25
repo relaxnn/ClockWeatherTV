@@ -9,10 +9,15 @@ import android.provider.Settings
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
-        if (!Settings.canDrawOverlays(context)) return
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
 
-        OverlayService.start(context)
+                if (!Settings.canDrawOverlays(context)) return
+
+                OverlayService.start(context)
+            }
+        }
     }
 }
