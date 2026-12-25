@@ -10,14 +10,23 @@ class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
 
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_LOCKED_BOOT_COMPLETED -> {
-
-                if (!Settings.canDrawOverlays(context)) return
-
-                OverlayService.start(context)
-            }
+        if (
+            intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED
+        ) {
+            return
         }
+
+        val prefs = Prefs.get(context)
+
+        if (!prefs.getBoolean("widget_enabled", false)) {
+            return
+        }
+
+        if (!Settings.canDrawOverlays(context)) {
+            return
+        }
+
+        OverlayService.start(context)
     }
 }
