@@ -80,7 +80,6 @@ class MainActivity : Activity() {
         buildInterface()
     }
 
-    // Белая подсветка выбранного элемента
     private fun focusOverlay(): GradientDrawable {
         return GradientDrawable().apply {
             setColor(0x44FFFFFF)
@@ -317,8 +316,14 @@ class MainActivity : Activity() {
 
         addButton(root, "Включить виджет") {
             if (Settings.canDrawOverlays(this)) {
+
+                prefs.edit()
+                    .putBoolean("widget_enabled", true)
+                    .apply()
+
                 OverlayService.start(this)
                 showMessage("Виджет запускается")
+
             } else {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
@@ -340,6 +345,11 @@ class MainActivity : Activity() {
         }
 
         addButton(root, "Выключить виджет") {
+
+            prefs.edit()
+                .putBoolean("widget_enabled", false)
+                .apply()
+
             OverlayService.stop(this)
             showMessage("Виджет выключен")
         }
