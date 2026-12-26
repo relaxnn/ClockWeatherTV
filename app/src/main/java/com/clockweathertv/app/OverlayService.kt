@@ -1,3 +1,5 @@
+
+
 package com.clockweathertv.app
 
 import android.app.Notification
@@ -33,7 +35,6 @@ class OverlayService : Service() {
     private lateinit var widget: LinearLayout
 
     private var widgetParams: WindowManager.LayoutParams? = null
-
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private var clockView: TextView? = null
@@ -181,7 +182,6 @@ class OverlayService : Service() {
         )
 
         applyWidgetPosition()
-
         windowManager.addView(widget, widgetParams)
     }
 
@@ -213,7 +213,7 @@ class OverlayService : Service() {
 
     private fun getWidgetTextSize(): Float {
         val size = prefs.getInt(Prefs.SIZE, 5).coerceIn(1, 10)
-        return 12f + (size - 1) * 3f
+        return 9f + (size - 1) * 2.2f
     }
 
     private fun getWidgetTypeface(): Typeface {
