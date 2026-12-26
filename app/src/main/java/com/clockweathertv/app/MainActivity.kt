@@ -38,7 +38,6 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
-
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
     private var waitingForOverlayPermission = false
@@ -79,7 +78,6 @@ class MainActivity : Activity() {
         prefs = Prefs.get(this)
         locationManager =
             getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
         buildInterface()
     }
 
@@ -93,7 +91,6 @@ class MainActivity : Activity() {
                 prefs.edit()
                     .putBoolean("widget_enabled", true)
                     .apply()
-
                 OverlayService.start(this)
                 showMessage("Разрешение получено. Виджет запускается")
             } else {
@@ -147,7 +144,6 @@ class MainActivity : Activity() {
         })
 
         addText(root, "Настройки отображения")
-
         addCheckBox(root, "Показывать часы", Prefs.CLOCK, true)
         addCheckBox(root, "Показывать дату", Prefs.DATE, true)
         addCheckBox(root, "Показывать погоду и город", Prefs.WEATHER, true)
@@ -179,7 +175,6 @@ class MainActivity : Activity() {
         )
 
         addText(root, "Формат даты")
-
         val dateLocale = Locale("ru", "RU")
         val moscowTimeZone = TimeZone.getTimeZone("Europe/Moscow")
         val now = Date()
@@ -233,7 +228,7 @@ class MainActivity : Activity() {
             root,
             arrayOf(
                 "Open-Meteo",
-                "wttr.in"
+                "7Timer!"
             ),
             Prefs.WEATHER_SOURCE,
             0
@@ -247,7 +242,6 @@ class MainActivity : Activity() {
             setHintTextColor(Color.LTGRAY)
             textSize = 20f
             setSingleLine(true)
-
             inputType =
                 android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -261,7 +255,6 @@ class MainActivity : Activity() {
             isFocusable = true
             isFocusableInTouchMode = true
             showSoftInputOnFocus = true
-
             setText(prefs.getString(Prefs.CITY, "") ?: "")
         }
 
@@ -278,7 +271,6 @@ class MainActivity : Activity() {
         addButton(root, "Ввести город / открыть клавиатуру") {
             cityInput.requestFocus()
             cityInput.setSelection(cityInput.text.length)
-
             val imm = getSystemService(
                 INPUT_METHOD_SERVICE
             ) as InputMethodManager
@@ -291,7 +283,6 @@ class MainActivity : Activity() {
 
         addButton(root, "Сохранить город") {
             val city = cityInput.text.toString().trim()
-
             if (city.isBlank()) {
                 showMessage("Введите название города")
             } else {
@@ -324,7 +315,6 @@ class MainActivity : Activity() {
         }
 
         root.addView(cityStatus)
-
         addText(root, "Управление виджетом")
 
         addButton(root, "Включить виджет") {
@@ -337,7 +327,6 @@ class MainActivity : Activity() {
                 showMessage("Виджет запускается")
             } else {
                 waitingForOverlayPermission = true
-
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION
                 ).apply {
