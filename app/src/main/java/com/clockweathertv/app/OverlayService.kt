@@ -1,4 +1,3 @@
-
 package com.clockweathertv.app
 
 import android.animation.ValueAnimator
@@ -80,6 +79,15 @@ class OverlayService : Service() {
         }
     }
 
+    // Обновление погоды каждые 30 минут.
+    private val weatherRefreshRunnable = object : Runnable {
+        override fun run() {
+            lastRequestedCity = ""
+            loadWeather()
+            handler.postDelayed(this, 30 * 60 * 1000L)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
 
@@ -103,6 +111,7 @@ class OverlayService : Service() {
         loadWeather()
 
         handler.post(clockRunnable)
+        handler.postDelayed(weatherRefreshRunnable, 30 * 60 * 1000L)
     }
 
     override fun onStartCommand(
@@ -427,7 +436,8 @@ class OverlayService : Service() {
         }
 
         if (lastWeather.isNotBlank()) {
-            if (text.isNotEmpty()) text.append(" ")
+            // Узкий промежуток около 1 мм между городом и температурой.
+            if (text.isNotEmpty()) text.append("\u200A")
             text.append(lastWeather)
         }
 
@@ -457,6 +467,7 @@ class OverlayService : Service() {
         val city = prefs.getString(Prefs.CITY, "") ?: ""
 
         if (city.isBlank()) return
+        if (isWeatherLoading) return
         if (city == lastRequestedCity) return
 
         lastRequestedCity = city
