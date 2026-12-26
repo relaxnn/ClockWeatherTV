@@ -1,3 +1,4 @@
+
 package com.clockweathertv.app
 
 import android.animation.ValueAnimator
@@ -79,7 +80,7 @@ class OverlayService : Service() {
         }
     }
 
-    // Обновление погоды каждые 30 минут.
+    // Автоматическое обновление погоды каждые 30 минут
     private val weatherRefreshRunnable = object : Runnable {
         override fun run() {
             lastRequestedCity = ""
@@ -436,8 +437,10 @@ class OverlayService : Service() {
         }
 
         if (lastWeather.isNotBlank()) {
-            // Узкий промежуток около 1 мм между городом и температурой.
-            if (text.isNotEmpty()) text.append("\u200A")
+            if (text.isNotEmpty()) {
+                // Увеличенный отступ между городом и температурой
+                text.append("     ")
+            }
             text.append(lastWeather)
         }
 
