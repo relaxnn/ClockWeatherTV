@@ -15,6 +15,9 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -29,6 +32,8 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.SimpleDateFormat
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -45,6 +50,7 @@ class OverlayService : Service() {
     private var clockView: TextView? = null
     private var weatherView: TextView? = null
     private var weatherRow: LinearLayout? = null
+    private var networkView: TextView? = null
     private var loadingSpinner: LoadingSpinnerView? = null
 
     private var lastRenderedSignature = ""
@@ -58,6 +64,11 @@ class OverlayService : Service() {
     private var lastRequestedCity = ""
     private var isWeatherLoading = false
 
+    private var previousInterface = ""
+    private var previousRxBytes = TrafficStats.UNSUPPORTED.toLong()
+    private var previousTxBytes = TrafficStats.UNSUPPORTED.toLong()
+    private var previousNetworkSampleTime = 0L
+
     private val prefs by lazy {
         Prefs.get(this)
     }
@@ -68,6 +79,7 @@ class OverlayService : Service() {
             applyWidgetPosition()
             applyWidgetSize()
             updateClock()
+            updateNetworkSpeed()
             loadWeather()
         }
     }
@@ -75,6 +87,13 @@ class OverlayService : Service() {
     private val clockRunnable = object : Runnable {
         override fun run() {
             updateClock()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private val networkRunnable = object : Runnable {
+        override fun run() {
+            updateNetworkSpeed()
             handler.postDelayed(this, 1000)
         }
     }
@@ -107,9 +126,11 @@ class OverlayService : Service() {
         createWidget()
         registerRefreshReceiver()
         updateClock()
+        updateNetworkSpeed()
         loadWeather()
 
         handler.post(clockRunnable)
+        handler.post(networkRunnable)
         handler.postDelayed(
             weatherRefreshRunnable,
             30 * 60 * 1000L
@@ -241,6 +262,25 @@ class OverlayService : Service() {
 
         widget.addView(weatherRow)
 
+        networkView = TextView(this).apply {
+            textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
+            setTextColor(Color.WHITE)
+            setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+
+        widget.addView(
+            networkView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(14)
+            }
+        )
+
         widgetParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -279,7 +319,7 @@ class OverlayService : Service() {
         }
 
         params.x = 20
-        params.y = 20
+        params.y = if (position in 0..2) 10 else 20
 
         if (::widget.isInitialized) {
             try {
@@ -323,12 +363,128 @@ class OverlayService : Service() {
             requestLayout()
         }
 
+        networkView?.apply {
+            textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
+            requestLayout()
+        }
+
         widgetParams?.let {
             try {
                 windowManager.updateViewLayout(widget, it)
             } catch (_: Exception) {
             }
         }
+    }
+
+    private fun updateNetworkSpeed() {
+        val view = networkView ?: return
+
+        if (!prefs.getBoolean("show_network_speed", false)) {
+            view.visibility = View.GONE
+            resetNetworkCounters()
+            return
+        }
+
+        try {
+            val connectivityManager =
+                getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+            val network = connectivityManager.activeNetwork
+            if (network == null) {
+                view.visibility = View.GONE
+                resetNetworkCounters()
+                return
+            }
+
+            val capabilities =
+                connectivityManager.getNetworkCapabilities(network)
+
+            val networkName = when {
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ->
+                    "Wi-Fi"
+
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true ->
+                    "Ethernet"
+
+                else -> {
+                    view.visibility = View.GONE
+                    resetNetworkCounters()
+                    return
+                }
+            }
+
+            val properties = connectivityManager.getLinkProperties(network)
+            val interfaceName = properties?.interfaceName
+
+            if (interfaceName.isNullOrBlank()) {
+                view.text = "$networkName  ↓ —  ↑ — Мбит/с"
+                view.visibility = View.VISIBLE
+                resetNetworkCounters()
+                return
+            }
+
+            val rxBytes = TrafficStats.getRxBytes(interfaceName)
+            val txBytes = TrafficStats.getTxBytes(interfaceName)
+            val now = System.currentTimeMillis()
+
+            if (rxBytes == TrafficStats.UNSUPPORTED.toLong() ||
+                txBytes == TrafficStats.UNSUPPORTED.toLong()
+            ) {
+                view.text = "$networkName  ↓ —  ↑ — Мбит/с"
+                view.visibility = View.VISIBLE
+                resetNetworkCounters()
+                return
+            }
+
+            if (interfaceName != previousInterface ||
+                previousRxBytes == TrafficStats.UNSUPPORTED.toLong() ||
+                previousTxBytes == TrafficStats.UNSUPPORTED.toLong() ||
+                previousNetworkSampleTime == 0L
+            ) {
+                previousInterface = interfaceName
+                previousRxBytes = rxBytes
+                previousTxBytes = txBytes
+                previousNetworkSampleTime = now
+                view.text = "$networkName  ↓ 0,0  ↑ 0,0 Мбит/с"
+                view.visibility = View.VISIBLE
+                return
+            }
+
+            val elapsedSeconds =
+                ((now - previousNetworkSampleTime).coerceAtLeast(1L)) / 1000.0
+
+            val downloadMbps =
+                ((rxBytes - previousRxBytes).coerceAtLeast(0L) * 8.0) /
+                    elapsedSeconds / 1_000_000.0
+
+            val uploadMbps =
+                ((txBytes - previousTxBytes).coerceAtLeast(0L) * 8.0) /
+                    elapsedSeconds / 1_000_000.0
+
+            previousInterface = interfaceName
+            previousRxBytes = rxBytes
+            previousTxBytes = txBytes
+            previousNetworkSampleTime = now
+
+            val symbols = DecimalFormatSymbols(Locale("ru", "RU"))
+            val numberFormat = DecimalFormat("0.0", symbols)
+
+            view.text =
+                "$networkName  ↓ ${numberFormat.format(downloadMbps)}  " +
+                    "↑ ${numberFormat.format(uploadMbps)} Мбит/с"
+            view.visibility = View.VISIBLE
+        } catch (_: Exception) {
+            view.visibility = View.GONE
+            resetNetworkCounters()
+        }
+    }
+
+    private fun resetNetworkCounters() {
+        previousInterface = ""
+        previousRxBytes = TrafficStats.UNSUPPORTED.toLong()
+        previousTxBytes = TrafficStats.UNSUPPORTED.toLong()
+        previousNetworkSampleTime = 0L
     }
 
     private fun getDateLocale(): Locale {
@@ -439,7 +595,7 @@ class OverlayService : Service() {
 
         if (lastWeather.isNotBlank()) {
             if (text.isNotEmpty()) {
-                text.append("    ")
+                text.append("  ")
             }
             text.append(lastWeather)
         }
