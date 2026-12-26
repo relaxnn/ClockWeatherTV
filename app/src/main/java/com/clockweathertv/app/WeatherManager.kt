@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
 object WeatherManager {
 
@@ -18,43 +19,63 @@ object WeatherManager {
     fun getWeather(context: Context, city: String): WeatherResult? {
         if (city.isBlank()) return null
 
-        val selectedSource = Prefs.get(context)
+        val source = Prefs.get(context)
             .getInt(Prefs.WEATHER_SOURCE, 0)
 
-        return when (selectedSource) {
-            0 -> getOpenMeteo(city)
-            1 -> getWttr(city)
-            else -> getOpenMeteo(city)
+        val coordinates = getCoordinates(city) ?: return null
+
+        return when (source) {
+            1 -> get7Timer(coordinates.first, coordinates.second)
+            else -> getOpenMeteo(coordinates.first, coordinates.second)
         }
     }
 
-    private fun getOpenMeteo(city: String): WeatherResult? {
+    private fun getCoordinates(city: String): Pair<Double, Double>? {
         return try {
             val encodedCity = URLEncoder.encode(city, "UTF-8")
 
-            val geoUrl = URL(
+            val url = URL(
                 "https://geocoding-api.open-meteo.com/v1/search" +
                     "?name=$encodedCity&count=1&language=ru&format=json"
             )
 
-            val geoJson = request(geoUrl) ?: return null
-            val results = geoJson.optJSONArray("results") ?: return null
+            val json = request(url) ?: return null
+            val results = json.optJSONArray("results") ?: return null
 
             if (results.length() == 0) return null
 
             val place = results.getJSONObject(0)
-            val latitude = place.getDouble("latitude")
-            val longitude = place.getDouble("longitude")
 
-            val weatherUrl = URL(
+            val latitude = place.optDouble("latitude", Double.NaN)
+            val longitude = place.optDouble("longitude", Double.NaN)
+
+            if (latitude.isNaN() || longitude.isNaN()) {
+                return null
+            }
+
+            Pair(latitude, longitude)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getOpenMeteo(
+        latitude: Double,
+        longitude: Double
+    ): WeatherResult? {
+        return try {
+            val lat = String.format(Locale.US, "%.4f", latitude)
+            val lon = String.format(Locale.US, "%.4f", longitude)
+
+            val url = URL(
                 "https://api.open-meteo.com/v1/forecast" +
-                    "?latitude=$latitude" +
-                    "&longitude=$longitude" +
+                    "?latitude=$lat" +
+                    "&longitude=$lon" +
                     "&current=temperature_2m,weather_code"
             )
 
-            val weatherJson = request(weatherUrl) ?: return null
-            val current = weatherJson.optJSONObject("current") ?: return null
+            val json = request(url) ?: return null
+            val current = json.optJSONObject("current") ?: return null
 
             val temp = current.optDouble("temperature_2m", Double.NaN)
             if (temp.isNaN()) return null
@@ -63,7 +84,7 @@ object WeatherManager {
 
             WeatherResult(
                 temperature = "${temp.toInt()}°",
-                icon = weatherIcon(code),
+                icon = openMeteoIcon(code),
                 source = "Open-Meteo"
             )
         } catch (_: Exception) {
@@ -71,36 +92,43 @@ object WeatherManager {
         }
     }
 
-    private fun getWttr(city: String): WeatherResult? {
+    private fun get7Timer(
+        latitude: Double,
+        longitude: Double
+    ): WeatherResult? {
         return try {
-            val encodedCity = URLEncoder.encode(city, "UTF-8")
-            val url = URL("https://wttr.in/$encodedCity?format=j1")
+            val lat = String.format(Locale.US, "%.3f", latitude)
+            val lon = String.format(Locale.US, "%.3f", longitude)
+
+            val url = URL(
+                "https://www.7timer.info/bin/api.pl" +
+                    "?lon=$lon&lat=$lat&product=civil&output=json"
+            )
 
             val json = request(url) ?: return null
-            val conditions = json.optJSONArray("current_condition")
+            val series = json.optJSONArray("dataseries")
                 ?: return null
 
-            if (conditions.length() == 0) return null
+            if (series.length() == 0) return null
 
-            val current = conditions.getJSONObject(0)
-            val temp = current.optString("temp_C", "")
+            val forecast = series.getJSONObject(0)
+            val temp = forecast.optInt("temp2m", Int.MIN_VALUE)
 
-            if (temp.isBlank()) return null
+            if (temp == Int.MIN_VALUE) return null
 
-            val code = current.optString("weatherCode", "")
-                .toIntOrNull() ?: -1
+            val weather = forecast.optString("weather", "")
 
             WeatherResult(
                 temperature = "${temp}°",
-                icon = wttrIcon(code),
-                source = "wttr.in"
+                icon = timerIcon(weather),
+                source = "7Timer!"
             )
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun weatherIcon(code: Int): String {
+    private fun openMeteoIcon(code: Int): String {
         return when (code) {
             0 -> "☀️"
             1, 2 -> "🌤️"
@@ -114,18 +142,22 @@ object WeatherManager {
         }
     }
 
-    private fun wttrIcon(code: Int): String {
-        return when (code) {
-            113 -> "☀️"
-            116 -> "🌤️"
-            119, 122 -> "☁️"
-            143, 248, 260 -> "🌫️"
-            176, 263, 266, 293, 296, 353 -> "🌦️"
-            179, 182, 227, 230, 323, 326, 329, 332,
-            335, 338, 368, 371, 386, 392 -> "❄️"
-            200, 386, 389, 395 -> "⛈️"
-            281, 284, 311, 314, 317, 320, 350,
-            356, 359, 362, 365, 374, 377 -> "🌧️"
+    private fun timerIcon(weather: String): String {
+        return when {
+            weather.startsWith("clear") -> "☀️"
+            weather.startsWith("pcloudy") -> "🌤️"
+            weather.startsWith("mcloudy") -> "⛅"
+            weather.startsWith("cloudy") -> "☁️"
+            weather.startsWith("humid") -> "🌫️"
+            weather.startsWith("lightrain") -> "🌦️"
+            weather.startsWith("oshower") -> "🌦️"
+            weather.startsWith("ishower") -> "🌦️"
+            weather.startsWith("rain") -> "🌧️"
+            weather.startsWith("lightsnow") -> "🌨️"
+            weather.startsWith("snow") -> "❄️"
+            weather.startsWith("rainsnow") -> "🌨️"
+            weather.startsWith("tsrain") -> "⛈️"
+            weather.startsWith("ts") -> "⛈️"
             else -> "🌡️"
         }
     }
@@ -135,10 +167,9 @@ object WeatherManager {
 
         return try {
             connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 10000
-            connection.readTimeout = 10000
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
             connection.requestMethod = "GET"
-
             connection.setRequestProperty(
                 "User-Agent",
                 "ClockWeatherTV/1.0"
