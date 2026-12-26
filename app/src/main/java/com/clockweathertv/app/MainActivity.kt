@@ -268,7 +268,7 @@ class MainActivity : Activity() {
             }
         )
 
-        addButton(root, "Ввести город / открыть клавиатуру") {
+        addButton(root, "Ввести город / Открыть клавиатуру") {
             cityInput.requestFocus()
             cityInput.setSelection(cityInput.text.length)
             val imm = getSystemService(
