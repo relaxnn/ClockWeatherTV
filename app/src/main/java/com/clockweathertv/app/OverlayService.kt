@@ -1,7 +1,7 @@
 
-
 package com.clockweathertv.app
 
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,8 +10,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -21,7 +24,9 @@ import android.provider.Settings
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -33,15 +38,26 @@ class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var widget: LinearLayout
-
     private var widgetParams: WindowManager.LayoutParams? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
+
     private var clockView: TextView? = null
+    private var weatherView: TextView? = null
+    private var weatherRow: LinearLayout? = null
+    private var loadingSpinner: LoadingSpinnerView? = null
+
     private var lastRenderedSignature = ""
+
+    @Volatile
     private var lastWeather = ""
+
+    @Volatile
     private var lastWeatherIcon = ""
+
     private var lastRequestedCity = ""
+    private var isWeatherLoading = false
 
     private val prefs by lazy {
         Prefs.get(this)
@@ -163,9 +179,56 @@ class OverlayService : Service() {
             typeface = getWidgetTypeface()
             setTextColor(Color.WHITE)
             setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        widget.addView(clockView)
+        widget.addView(
+            clockView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(12)
+            }
+        )
+
+        weatherRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+
+        loadingSpinner = LoadingSpinnerView(this).apply {
+            visibility = View.GONE
+        }
+
+        weatherRow?.addView(
+            loadingSpinner,
+            LinearLayout.LayoutParams(
+                dp(24),
+                dp(24)
+            ).apply {
+                marginEnd = dp(7)
+            }
+        )
+
+        weatherView = TextView(this).apply {
+            textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
+            setTextColor(Color.WHITE)
+            setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        weatherRow?.addView(
+            weatherView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        widget.addView(weatherRow)
 
         widgetParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -183,6 +246,10 @@ class OverlayService : Service() {
 
         applyWidgetPosition()
         windowManager.addView(widget, widgetParams)
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     private fun applyWidgetPosition() {
@@ -234,6 +301,12 @@ class OverlayService : Service() {
 
     private fun applyWidgetSize() {
         clockView?.apply {
+            textSize = getWidgetTextSize()
+            typeface = getWidgetTypeface()
+            requestLayout()
+        }
+
+        weatherView?.apply {
             textSize = getWidgetTextSize()
             typeface = getWidgetTypeface()
             requestLayout()
@@ -295,56 +368,84 @@ class OverlayService : Service() {
             )
         }
 
-        if (prefs.getBoolean(Prefs.WEATHER, true)) {
-            val city = prefs.getString(Prefs.CITY, "") ?: ""
-
-            if (city.isNotBlank()) {
-                val weatherText = buildString {
-                    append(city)
-
-                    if (lastWeather.isNotBlank()) {
-                        append(" ")
-                        append(lastWeather)
-                    }
-
-                    if (lastWeatherIcon.isNotBlank()) {
-                        append(" ")
-                        append(lastWeatherIcon)
-                    }
-                }
-
-                parts.add(
-                    weatherText to prefs.getInt(
-                        Prefs.WEATHER_COLOR,
-                        Prefs.DEFAULT_WEATHER_COLOR
-                    )
-                )
-            }
-        }
-
         val signature = parts.joinToString("|") {
             it.first + it.second
         }
 
-        if (signature == lastRenderedSignature) return
+        if (signature != lastRenderedSignature) {
+            lastRenderedSignature = signature
 
-        lastRenderedSignature = signature
+            val text = SpannableStringBuilder()
+
+            parts.forEachIndexed { index, part ->
+                if (index > 0) {
+                    text.append("     ")
+                }
+
+                val start = text.length
+                text.append(part.first)
+                val end = text.length
+
+                text.setSpan(
+                    ForegroundColorSpan(part.second),
+                    start,
+                    end,
+                    SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+
+            view.text = text
+        }
+
+        view.visibility =
+            if (parts.isEmpty()) View.GONE else View.VISIBLE
+
+        updateWeatherRow()
+    }
+
+    private fun updateWeatherRow() {
+        val row = weatherRow ?: return
+        val view = weatherView ?: return
+
+        val showWeather = prefs.getBoolean(Prefs.WEATHER, true)
+        val city = prefs.getString(Prefs.CITY, "") ?: ""
+
+        if (!showWeather || city.isBlank()) {
+            row.visibility = View.GONE
+            loadingSpinner?.setLoading(false)
+            return
+        }
+
+        row.visibility = View.VISIBLE
+
+        loadingSpinner?.setLoading(isWeatherLoading)
 
         val text = SpannableStringBuilder()
 
-        parts.forEachIndexed { index, part ->
-            if (index > 0) {
-                text.append("     ")
-            }
+        if (!isWeatherLoading) {
+            text.append(city)
+        }
 
-            val start = text.length
-            text.append(part.first)
-            val end = text.length
+        if (lastWeather.isNotBlank()) {
+            if (text.isNotEmpty()) text.append(" ")
+            text.append(lastWeather)
+        }
 
+        if (lastWeatherIcon.isNotBlank()) {
+            if (text.isNotEmpty()) text.append(" ")
+            text.append(lastWeatherIcon)
+        }
+
+        val color = prefs.getInt(
+            Prefs.WEATHER_COLOR,
+            Prefs.DEFAULT_WEATHER_COLOR
+        )
+
+        if (text.isNotEmpty()) {
             text.setSpan(
-                ForegroundColorSpan(part.second),
-                start,
-                end,
+                ForegroundColorSpan(color),
+                0,
+                text.length,
                 SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
@@ -359,6 +460,8 @@ class OverlayService : Service() {
         if (city == lastRequestedCity) return
 
         lastRequestedCity = city
+        isWeatherLoading = true
+        updateClock()
 
         executor.execute {
             try {
@@ -381,7 +484,7 @@ class OverlayService : Service() {
                             result.icon
                         )
                         .putString(
-                            Prefs.WEATHER_SOURCE,
+                            "last_weather_source",
                             result.source
                         )
                         .putLong(
@@ -389,18 +492,21 @@ class OverlayService : Service() {
                             System.currentTimeMillis()
                         )
                         .apply()
-
-                    handler.post {
-                        updateClock()
-                    }
                 }
             } catch (_: Exception) {
+            } finally {
+                handler.post {
+                    isWeatherLoading = false
+                    updateClock()
+                }
             }
         }
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+
+        loadingSpinner?.setLoading(false)
 
         try {
             unregisterReceiver(refreshReceiver)
@@ -445,5 +551,80 @@ class OverlayService : Service() {
                 Intent(context, OverlayService::class.java)
             )
         }
+    }
+}
+
+private class LoadingSpinnerView(
+    context: Context
+) : View(context) {
+
+    private val density =
+        resources.displayMetrics.density
+
+    private val strokeWidth = 3.5f * density
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(165, 255, 255, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = this@LoadingSpinnerView.strokeWidth
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val rect = RectF()
+    private var rotationAngle = 0f
+    private var animator: ValueAnimator? = null
+
+    fun setLoading(loading: Boolean) {
+        visibility = if (loading) VISIBLE else GONE
+
+        if (loading) {
+            if (animator == null) {
+                val newAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
+                    duration = 900L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+
+                    addUpdateListener {
+                        rotationAngle = it.animatedValue as Float
+                        invalidate()
+                    }
+                }
+
+                animator = newAnimator
+                newAnimator.start()
+            }
+        } else {
+            animator?.cancel()
+            animator = null
+            rotationAngle = 0f
+            invalidate()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        val inset = strokeWidth / 2f + 1f
+
+        rect.set(
+            inset,
+            inset,
+            width - inset,
+            height - inset
+        )
+
+        canvas.drawArc(
+            rect,
+            rotationAngle,
+            285f,
+            false,
+            paint
+        )
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
     }
 }
