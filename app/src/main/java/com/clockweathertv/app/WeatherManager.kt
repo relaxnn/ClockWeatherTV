@@ -17,7 +17,15 @@ object WeatherManager {
 
     fun getWeather(context: Context, city: String): WeatherResult? {
         if (city.isBlank()) return null
-        return getOpenMeteo(city) ?: getWttr(city)
+
+        val selectedSource = Prefs.get(context)
+            .getInt(Prefs.WEATHER_SOURCE, 0)
+
+        return when (selectedSource) {
+            0 -> getOpenMeteo(city)
+            1 -> getWttr(city)
+            else -> getOpenMeteo(city)
+        }
     }
 
     private fun getOpenMeteo(city: String): WeatherResult? {
@@ -31,6 +39,7 @@ object WeatherManager {
 
             val geoJson = request(geoUrl) ?: return null
             val results = geoJson.optJSONArray("results") ?: return null
+
             if (results.length() == 0) return null
 
             val place = results.getJSONObject(0)
@@ -75,9 +84,11 @@ object WeatherManager {
 
             val current = conditions.getJSONObject(0)
             val temp = current.optString("temp_C", "")
+
             if (temp.isBlank()) return null
 
-            val code = current.optString("weatherCode", "").toIntOrNull() ?: -1
+            val code = current.optString("weatherCode", "")
+                .toIntOrNull() ?: -1
 
             WeatherResult(
                 temperature = "${temp}°",
@@ -127,6 +138,7 @@ object WeatherManager {
             connection.connectTimeout = 10000
             connection.readTimeout = 10000
             connection.requestMethod = "GET"
+
             connection.setRequestProperty(
                 "User-Agent",
                 "ClockWeatherTV/1.0"
