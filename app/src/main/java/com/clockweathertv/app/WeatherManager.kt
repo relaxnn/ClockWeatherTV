@@ -143,21 +143,27 @@ object WeatherManager {
     }
 
     private fun timerIcon(weather: String): String {
+        val condition = weather.lowercase(Locale.ROOT)
+
         return when {
-            weather.startsWith("clear") -> "☀️"
-            weather.startsWith("pcloudy") -> "🌤️"
-            weather.startsWith("mcloudy") -> "⛅"
-            weather.startsWith("cloudy") -> "☁️"
-            weather.startsWith("humid") -> "🌫️"
-            weather.startsWith("lightrain") -> "🌦️"
-            weather.startsWith("oshower") -> "🌦️"
-            weather.startsWith("ishower") -> "🌦️"
-            weather.startsWith("rain") -> "🌧️"
-            weather.startsWith("lightsnow") -> "🌨️"
-            weather.startsWith("snow") -> "❄️"
-            weather.startsWith("rainsnow") -> "🌨️"
-            weather.startsWith("tsrain") -> "⛈️"
-            weather.startsWith("ts") -> "⛈️"
+            condition.startsWith("rainsnow") -> "❄️"
+            condition.startsWith("lightsnow") -> "❄️"
+            condition.startsWith("snow") -> "❄️"
+
+            condition.startsWith("tsrain") -> "⛈️"
+            condition.startsWith("ts") -> "⛈️"
+
+            condition.startsWith("lightrain") -> "🌦️"
+            condition.startsWith("oshower") -> "🌦️"
+            condition.startsWith("ishower") -> "🌦️"
+            condition.startsWith("rain") -> "🌧️"
+
+            condition.startsWith("clear") -> "☀️"
+            condition.startsWith("pcloudy") -> "🌤️"
+            condition.startsWith("mcloudy") -> "⛅"
+            condition.startsWith("cloudy") -> "☁️"
+            condition.startsWith("humid") -> "🌫️"
+
             else -> "🌡️"
         }
     }
