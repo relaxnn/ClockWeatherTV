@@ -1,4 +1,3 @@
-
 package com.clockweathertv.app
 
 import android.Manifest
@@ -147,6 +146,7 @@ class MainActivity : Activity() {
         addCheckBox(root, "Показывать часы", Prefs.CLOCK, true)
         addCheckBox(root, "Показывать дату", Prefs.DATE, true)
         addCheckBox(root, "Показывать погоду и город", Prefs.WEATHER, true)
+        addCheckBox(root, "Показывать скорость интернета", "show_network_speed", false)
 
         addText(root, "Размер виджета")
         addSizeSlider(root)
