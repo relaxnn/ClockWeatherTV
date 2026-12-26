@@ -228,6 +228,17 @@ class MainActivity : Activity() {
             Prefs.DEFAULT_WEATHER_COLOR
         )
 
+        addText(root, "Источник погоды")
+        addSpinner(
+            root,
+            arrayOf(
+                "Open-Meteo",
+                "wttr.in"
+            ),
+            Prefs.WEATHER_SOURCE,
+            0
+        )
+
         addText(root, "Город и погода")
 
         cityInput = EditText(this).apply {
@@ -394,6 +405,8 @@ class MainActivity : Activity() {
                         prefs.edit()
                             .putInt(Prefs.SIZE, value)
                             .apply()
+
+                        sendRefresh()
                     }
                 }
 
